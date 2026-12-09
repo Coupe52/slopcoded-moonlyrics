@@ -1,6 +1,6 @@
 ### `README.md` (English)
 
-```markdown
+
 # Slopcoded-MoonLyrics
 
 [English](#en) | [Русский](#ru)
