@@ -121,7 +121,7 @@ console.log(MoonLyrics.presets());
 
 MIT License.
 
-```
+
 
 ---
 
