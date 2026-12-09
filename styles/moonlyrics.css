@@ -1,0 +1,888 @@
+/* === Оверлей текста на экране игроков (5 независимых зон под 2 слоя) === */
+#ml-lyrics-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 60;
+  overflow: hidden;
+}
+
+.ml-zone {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 0 8vw;
+  box-sizing: border-box;
+  pointer-events: none;
+}
+
+.ml-zone.zone-top    { top: 7vh; }
+.ml-zone.zone-upper  { top: 18vh; }
+.ml-zone.zone-center { top: 50%; transform: translateY(-50%); }
+.ml-zone.zone-lower  { bottom: 20vh; }
+.ml-zone.zone-bottom { bottom: 9vh; }
+
+.ml-lyrics-box {
+  max-width: 86vw;
+  text-align: center;
+  padding: 12px 32px;
+  border-radius: 0;
+  transition: opacity 0.2s ease;
+  box-sizing: border-box;
+}
+
+.ml-lyrics-box.is-hidden {
+  display: none;
+}
+
+/* Варианты фона за текстом */
+.ml-lyrics-box.bg-none {
+  background: transparent;
+  border: none;
+}
+
+.ml-lyrics-box.bg-gradient {
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--ml-bg-rgba, rgba(0, 0, 0, 0.78)) 14%,
+    var(--ml-bg-rgba, rgba(0, 0, 0, 0.78)) 86%,
+    transparent
+  );
+}
+
+.ml-lyrics-box.bg-solid {
+  background: var(--ml-bg-rgba, rgba(0, 0, 0, 0.85));
+}
+
+.ml-lyrics-box.bg-full-band {
+  width: 100vw;
+  max-width: 100vw;
+  margin-left: -8vw;
+  margin-right: -8vw;
+  padding-left: 8vw;
+  padding-right: 8vw;
+  background: var(--ml-bg-rgba, rgba(0, 0, 0, 0.85));
+}
+
+.ml-lyrics-box.bg-framed {
+  background: var(--ml-bg-rgba, rgba(0, 0, 0, 0.85));
+  border: 1px solid var(--ml-bg-border, #E30022);
+  border-left-width: 3px;
+  border-right-width: 3px;
+}
+
+.ml-preview-stage .ml-lyrics-box.bg-full-band {
+  width: 100%;
+  max-width: 100%;
+  margin-left: 0;
+  margin-right: 0;
+  padding-left: 16px;
+  padding-right: 16px;
+}
+
+.ml-lyrics-text {
+  font-family: var(--ml-font, "Palatino Linotype", Georgia, serif);
+  font-size: calc(var(--ml-size, 40px) * var(--ml-client-scale, 1));
+  color: var(--ml-color, #f2eee6);
+  font-weight: var(--ml-weight, 700);
+  font-style: var(--ml-style, normal);
+  text-transform: var(--ml-transform, none);
+  letter-spacing: var(--ml-spacing, 0.04em);
+  line-height: 1.32;
+  -webkit-text-stroke: var(--ml-stroke-width, 1.5px) var(--ml-stroke-color, #000000);
+  paint-order: stroke fill;
+  text-shadow:
+    0 2px 8px rgba(0, 0, 0, 0.94),
+    0 0 var(--ml-glow-size, 14px) var(--ml-glow-color, rgba(227, 0, 34, 0.65));
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.ml-word {
+  display: inline-block;
+  white-space: nowrap;
+}
+.ml-char-wrap {
+  display: inline-block;
+  will-change: transform, opacity, filter;
+}
+.ml-char-inner {
+  display: inline-block;
+  will-change: transform;
+}
+
+/* =========================================================
+   ВСТРОЕННЫЕ АНИМАЦИИ ПОЯВЛЕНИЯ
+   ========================================================= */
+
+.ml-anim-ltr-reveal .ml-char-wrap,
+.ml-anim-ltr-reveal-shake .ml-char-wrap {
+  opacity: 0;
+  animation: mlCharLtrIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation-delay: calc(var(--i) * var(--ml-char-delay, 26ms));
+}
+@keyframes mlCharLtrIn {
+  0%   { opacity: 0; transform: translateX(-14px) scale(1.14); filter: blur(2px); }
+  100% { opacity: 1; transform: translateX(0) scale(1); filter: blur(0); }
+}
+
+.ml-anim-rtl-reveal .ml-char-wrap,
+.ml-anim-rtl-reveal-shake .ml-char-wrap {
+  opacity: 0;
+  animation: mlCharRtlIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation-delay: calc(var(--ri) * var(--ml-char-delay, 26ms));
+}
+@keyframes mlCharRtlIn {
+  0%   { opacity: 0; transform: translateX(16px) scale(1.18); filter: blur(3px); }
+  100% { opacity: 1; transform: translateX(0) scale(1); filter: blur(0); }
+}
+
+.ml-anim-typewriter .ml-char-wrap {
+  opacity: 0;
+  animation: mlTypeSnap 0.08s steps(2, end) forwards;
+  animation-delay: calc(var(--i) * var(--ml-char-delay, 28ms));
+}
+@keyframes mlTypeSnap {
+  0%   { opacity: 0; transform: translateY(-4px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+.ml-anim-wave-reveal .ml-char-wrap {
+  opacity: 0;
+  animation: mlWaveIn 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+  animation-delay: calc(var(--i) * var(--ml-char-delay, 24ms));
+}
+@keyframes mlWaveIn {
+  0%   { opacity: 0; transform: translateY(28px) rotate(-8deg) scale(0.8); }
+  100% { opacity: 1; transform: translateY(0) rotate(0deg) scale(1); }
+}
+
+.ml-anim-scatter-gather .ml-char-wrap {
+  opacity: 0;
+  animation: mlScatterIn var(--ml-anim-dur, 0.55s) cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation-delay: calc(var(--i) * 14ms);
+}
+@keyframes mlScatterIn {
+  0% {
+    opacity: 0;
+    transform: translate(var(--sx, 20px), var(--sy, -20px)) rotate(var(--srot, 15deg)) scale(1.45);
+    filter: blur(5px);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0deg) scale(1);
+    filter: blur(0);
+  }
+}
+
+.ml-anim-slam-shake {
+  animation: mlSlamShake var(--ml-anim-dur, 0.55s) cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+@keyframes mlSlamShake {
+  0%   { opacity: 0; transform: scale(1.75); filter: blur(6px); }
+  32%  { opacity: 1; transform: scale(0.96) translate(-6px, 4px); filter: blur(0); }
+  48%  { transform: scale(1.03) translate(6px, -4px); }
+  64%  { transform: scale(0.99) translate(-4px, -2px); }
+  80%  { transform: scale(1.01) translate(3px, 2px); }
+  100% { opacity: 1; transform: scale(1) translate(0, 0); }
+}
+
+.ml-anim-slash-reveal {
+  animation: mlSlashReveal var(--ml-anim-dur, 0.45s) cubic-bezier(0.19, 1, 0.22, 1) forwards;
+}
+@keyframes mlSlashReveal {
+  0% {
+    opacity: 0.2;
+    clip-path: polygon(100% 0, 120% 0, 100% 100%, 100% 100%);
+    transform: translateX(18px) skewX(-12deg);
+    filter: brightness(2.2);
+  }
+  70% {
+    opacity: 1;
+    filter: brightness(1.3);
+  }
+  100% {
+    opacity: 1;
+    clip-path: polygon(-10% 0, 110% 0, 110% 100%, -10% 100%);
+    transform: translateX(0) skewX(0deg);
+    filter: brightness(1);
+  }
+}
+
+.ml-anim-glitch-heavy {
+  animation: mlGlitchHeavy var(--ml-anim-dur, 0.45s) steps(2, end) forwards;
+}
+@keyframes mlGlitchHeavy {
+  0% {
+    opacity: 0;
+    transform: translate(-14px, 3px) skewX(18deg);
+    text-shadow: -6px 0 #e30022, 6px 0 #00e5ff;
+  }
+  20% {
+    opacity: 0.9;
+    transform: translate(10px, -3px) skewX(-14deg);
+    text-shadow: 5px -2px #e30022, -5px 2px #00e5ff;
+  }
+  45% {
+    opacity: 0.5;
+    transform: translate(-7px, 2px) skewX(8deg);
+    text-shadow: -4px 2px #e30022, 4px -2px #00e5ff;
+  }
+  70% {
+    opacity: 1;
+    transform: translate(4px, -1px) skewX(-4deg);
+    text-shadow: 3px 0 #e30022, -3px 0 #00e5ff;
+  }
+  100% {
+    opacity: 1;
+    transform: translate(0, 0) skewX(0);
+    text-shadow:
+      0 2px 8px rgba(0, 0, 0, 0.94),
+      0 0 var(--ml-glow-size, 14px) var(--ml-glow-color, rgba(227, 0, 34, 0.65));
+  }
+}
+
+.ml-anim-smoke-expand {
+  animation: mlSmokeExpand var(--ml-anim-dur, 0.65s) ease-out forwards;
+}
+@keyframes mlSmokeExpand {
+  0%   { opacity: 0; filter: blur(14px); letter-spacing: calc(var(--ml-spacing, 0.04em) + 0.25em); transform: scale(1.08); }
+  100% { opacity: 1; filter: blur(0); letter-spacing: var(--ml-spacing, 0.04em); transform: scale(1); }
+}
+
+.ml-anim-cinematic-zoom {
+  animation: mlCinematicZoom var(--ml-anim-dur, 0.6s) cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+@keyframes mlCinematicZoom {
+  0%   { opacity: 0; transform: scale(0.84); filter: blur(5px); }
+  100% { opacity: 1; transform: scale(1); filter: blur(0); }
+}
+
+.ml-anim-slide-up {
+  animation: mlSlideUp var(--ml-anim-dur, 0.45s) cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+@keyframes mlSlideUp {
+  0%   { opacity: 0; transform: translateY(28px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+.ml-anim-fade {
+  animation: mlFadeIn var(--ml-anim-dur, 0.45s) ease-out forwards;
+}
+@keyframes mlFadeIn {
+  0%   { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+/* =========================================================
+   ПОЛЬЗОВАТЕЛЬСКИЕ ПРЕСЕТЫ АНИМАЦИЙ
+   ========================================================= */
+.ml-anim-custom-line {
+  animation: mlCustomIn var(--ml-c-dur, 0.5s) var(--ml-c-ease, ease-out) forwards;
+}
+
+.ml-anim-custom-char-ltr .ml-char-wrap {
+  opacity: var(--ml-c-op, 0);
+  animation: mlCustomIn var(--ml-c-dur, 0.3s) var(--ml-c-ease, ease-out) forwards;
+  animation-delay: calc(var(--i) * var(--ml-char-delay, 26ms));
+}
+
+.ml-anim-custom-char-rtl .ml-char-wrap {
+  opacity: var(--ml-c-op, 0);
+  animation: mlCustomIn var(--ml-c-dur, 0.3s) var(--ml-c-ease, ease-out) forwards;
+  animation-delay: calc(var(--ri) * var(--ml-char-delay, 26ms));
+}
+
+.ml-anim-custom-char-rnd .ml-char-wrap {
+  opacity: var(--ml-c-op, 0);
+  animation: mlCustomIn var(--ml-c-dur, 0.3s) var(--ml-c-ease, ease-out) forwards;
+  animation-delay: calc(var(--rnd) * var(--ml-char-delay, 26ms));
+}
+
+@keyframes mlCustomIn {
+  0% {
+    opacity: var(--ml-c-op, 0);
+    transform: translate(var(--ml-c-x, 0px), var(--ml-c-y, 0px)) scale(var(--ml-c-scale, 1)) rotate(var(--ml-c-rot, 0deg));
+    filter: blur(var(--ml-c-blur, 0px));
+  }
+  100% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1) rotate(0deg);
+    filter: blur(0);
+  }
+}
+
+/* =========================================================
+   ПОСТОЯННЫЕ ЭФФЕКТЫ
+   ========================================================= */
+
+.ml-idle-tremble-mild .ml-char-inner {
+  animation: mlCharTrembleMild var(--jd, 0.2s) linear infinite;
+  animation-delay: var(--jdelay, 0s);
+}
+@keyframes mlCharTrembleMild {
+  0%   { transform: translate(0, 0) rotate(0deg); }
+  25%  { transform: translate(var(--jx1, 1px), var(--jy1, -1px)) rotate(var(--jr1, 0.8deg)); }
+  50%  { transform: translate(var(--jx2, -1px), var(--jy2, 1px)) rotate(var(--jr2, -0.8deg)); }
+  75%  { transform: translate(var(--jx3, 1px), var(--jy3, 1px)) rotate(var(--jr1, 0.5deg)); }
+  100% { transform: translate(0, 0) rotate(0deg); }
+}
+
+.ml-idle-tremble-hard .ml-char-inner {
+  animation: mlCharTrembleHard var(--jd, 0.14s) steps(2, end) infinite;
+  animation-delay: var(--jdelay, 0s);
+}
+@keyframes mlCharTrembleHard {
+  0%   { transform: translate(var(--jx1, 2.5px), var(--jy1, -2.5px)) rotate(var(--jr1, 2.5deg)); }
+  25%  { transform: translate(var(--jx2, -3px), var(--jy2, 2px)) rotate(var(--jr2, -2.8deg)); }
+  50%  { transform: translate(var(--jx3, 2px), var(--jy3, 3px)) rotate(var(--jr1, 2deg)); }
+  75%  { transform: translate(var(--jx2, -2px), var(--jy1, -2.5px)) rotate(var(--jr2, -2deg)); }
+  100% { transform: translate(var(--jx1, 2.5px), var(--jy1, -2.5px)) rotate(var(--jr1, 2.5deg)); }
+}
+
+.ml-idle-float .ml-char-inner {
+  animation: mlCharFloat 2.4s ease-in-out infinite;
+  animation-delay: calc(var(--i) * 90ms);
+}
+@keyframes mlCharFloat {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-6px); }
+}
+
+.ml-lyrics-box.ml-idle-pulse {
+  animation: mlPulseGlow 1.9s ease-in-out infinite;
+}
+@keyframes mlPulseGlow {
+  0%, 100% { filter: brightness(1); }
+  50%      { filter: brightness(1.24) drop-shadow(0 0 10px var(--ml-bg-border, #e30022)); }
+}
+
+/* =========================================================
+   КНОПКА В СПИСКЕ ПЛЕЙЛИСТОВ
+   ========================================================= */
+.ml-lyrics-dir-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 22px;
+  width: 22px;
+  text-align: center;
+  cursor: pointer;
+  opacity: 0.72;
+  transition: opacity 0.12s, color 0.12s;
+}
+.ml-lyrics-dir-btn:hover,
+.ml-lyrics-dir-btn.is-configured {
+  color: #E30022;
+  opacity: 1;
+}
+
+/* =========================================================
+   ОКНО РЕДАКТОРА — BAHNSCHRIFT + CONSOLAS / КАДМИЕВЫЙ КРАСНЫЙ
+   ========================================================= */
+.ml-lyrics-app {
+  border-radius: 0 !important;
+  border: 1px solid #2b2b2e !important;
+  background: #0b0b0c !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.85) !important;
+  font-family: "Bahnschrift", "Franklin Gothic Medium", "Trebuchet MS", sans-serif;
+}
+
+.ml-lyrics-app .window-header {
+  background: #0b0b0c;
+  border-bottom: 2px solid #E30022;
+  border-radius: 0;
+  color: #eae6df;
+  font-family: "Consolas", "Lucida Console", monospace;
+  letter-spacing: 0.04em;
+}
+
+.ml-lyrics-app .window-content {
+  padding: 0;
+  background: #0f0f11;
+  color: #eae6df;
+  border-radius: 0;
+}
+
+.ml-lyrics-app * {
+  border-radius: 0 !important;
+}
+
+.ml-editor-root button,
+.ml-editor-root input,
+.ml-editor-root select,
+.ml-editor-root textarea {
+  font-family: "Bahnschrift", "Franklin Gothic Medium", "Trebuchet MS", sans-serif;
+}
+
+.ml-editor-root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  gap: 10px;
+  padding: 12px;
+  box-sizing: border-box;
+  font-size: 13px;
+}
+
+.ml-editor-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 1px solid #29292c;
+  flex-wrap: wrap;
+}
+
+.ml-editor-tabs {
+  display: flex;
+  gap: 0;
+}
+
+.ml-header-toggles {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-bottom: 4px;
+}
+
+.ml-tab-btn {
+  background: transparent;
+  color: #9a9a9e;
+  border: none;
+  border-bottom: 2px solid transparent;
+  padding: 8px 14px;
+  cursor: pointer;
+  text-transform: uppercase;
+  font-family: "Consolas", "Lucida Console", monospace !important;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  font-weight: 700;
+  margin-bottom: -1px;
+  transition: color 0.12s, background 0.12s, border-color 0.12s;
+}
+.ml-tab-btn:hover {
+  color: #ffffff;
+  background: #18181b;
+}
+.ml-tab-btn.active {
+  color: #ffffff;
+  background: #17171a;
+  border-bottom: 2px solid #E30022;
+}
+
+.ml-toggle-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  font-size: 12px;
+  color: #cfccc6;
+}
+.ml-lyrics-app input[type="checkbox"],
+.ml-lyrics-app input[type="range"] {
+  accent-color: #E30022;
+}
+
+.ml-tab-panel {
+  display: none;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  overflow-y: auto;
+}
+.ml-tab-panel.active {
+  display: flex;
+}
+
+.ml-player-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #141417;
+  padding: 8px;
+  border: 1px solid #29292c;
+  flex-wrap: wrap;
+}
+
+.ml-player-bar audio {
+  flex: 1;
+  min-width: 200px;
+  height: 32px;
+}
+
+.ml-toolbar-note {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: #9a9a9e;
+}
+.ml-toolbar-note b {
+  color: #eae6df;
+}
+
+.ml-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: #18181b;
+  color: #eae6df;
+  border: 1px solid #35353a;
+  padding: 5px 10px;
+  cursor: pointer;
+  white-space: nowrap;
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  transition: background 0.1s, border-color 0.1s, color 0.1s;
+}
+.ml-btn:hover {
+  background: #222226;
+  border-color: #E30022;
+  color: #ffffff;
+}
+.ml-btn.primary {
+  background: #E30022;
+  border-color: #E30022;
+  color: #ffffff;
+  font-weight: 700;
+}
+.ml-btn.primary:hover {
+  background: #ff1438;
+  border-color: #ff1438;
+}
+.ml-btn.recording {
+  background: #E30022;
+  border-color: #ffffff;
+  color: #ffffff;
+  font-weight: 700;
+}
+.ml-btn.is-active {
+  border-color: #E30022;
+  color: #E30022;
+  background: rgba(227, 0, 34, 0.12);
+}
+
+/* Переключатель слоя в таблице */
+.ml-layer-pill {
+  min-width: 28px;
+  padding: 3px 6px;
+  font-family: "Consolas", "Lucida Console", monospace !important;
+  font-weight: 700;
+  font-size: 11px;
+  text-align: center;
+}
+.ml-layer-pill.layer-2 {
+  background: rgba(99, 179, 255, 0.15);
+  border-color: #63b3ff;
+  color: #9fd3ff;
+}
+
+/* Раскрывающаяся панель индивидуальных настроек строки */
+.ml-override-row td {
+  background: #121216;
+  border-left: 3px solid #E30022;
+  border-bottom: 1px solid #2c2c32;
+  padding: 10px 12px !important;
+}
+.ml-override-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+  font-family: "Consolas", "Lucida Console", monospace;
+  font-size: 11px;
+  text-transform: uppercase;
+  color: #a6a6ab;
+}
+.ml-override-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px 10px;
+}
+
+.ml-presets-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  background: #141417;
+  padding: 8px 10px;
+  border: 1px solid #29292c;
+}
+.ml-presets-bar span {
+  font-family: "Consolas", "Lucida Console", monospace;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #9a9a9e;
+  margin-right: 4px;
+}
+.ml-preset-btn {
+  background: #1a1a1e;
+  color: #eae6df;
+  border: 1px solid #343439;
+  padding: 4px 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.ml-preset-btn:hover {
+  border-color: #E30022;
+  background: rgba(227, 0, 34, 0.15);
+  color: #ffffff;
+}
+
+.ml-preset-custom-wrap {
+  display: inline-flex;
+  align-items: stretch;
+}
+.ml-preset-btn.is-custom {
+  border-left: 2px solid #E30022;
+  border-right: none;
+}
+.ml-preset-del-btn {
+  background: #1a1a1e;
+  color: #8a8a8e;
+  border: 1px solid #343439;
+  border-left: 1px solid #26262b;
+  padding: 0 7px;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+.ml-preset-del-btn:hover {
+  background: #E30022;
+  border-color: #E30022;
+  color: #ffffff;
+}
+.ml-preset-add-btn {
+  margin-left: auto;
+  padding: 4px 10px;
+}
+.ml-preset-save-row {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  background: #121215;
+  border: 1px solid #E30022;
+  padding: 8px 10px;
+}
+.ml-preset-save-row.is-open {
+  display: flex;
+}
+
+/* Конструктор своих пресетов анимаций */
+.ml-anim-builder {
+  display: none;
+  flex-direction: column;
+  gap: 10px;
+  background: #121215;
+  border: 1px solid #E30022;
+  padding: 12px;
+}
+.ml-anim-builder.is-open {
+  display: flex;
+}
+.ml-anim-builder-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid #29292c;
+  padding-bottom: 6px;
+}
+.ml-anim-builder-head strong {
+  font-family: "Consolas", "Lucida Console", monospace;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #E30022;
+}
+.ml-anim-builder-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 12px;
+}
+
+.ml-lines-table-wrap {
+  flex: 1;
+  overflow-y: auto;
+  border: 1px solid #29292c;
+  background: #0a0a0c;
+}
+
+.ml-lines-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.ml-lines-table th,
+.ml-lines-table td {
+  padding: 5px 6px;
+  border-bottom: 1px solid #1e1e22;
+  text-align: left;
+}
+.ml-lines-table th {
+  position: sticky;
+  top: 0;
+  background: #151518;
+  z-index: 2;
+  font-family: "Consolas", "Lucida Console", monospace;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #9a9a9e;
+  border-bottom: 1px solid #323236;
+}
+.ml-lines-table tr.is-record-target {
+  background: rgba(227, 0, 34, 0.18);
+  outline: 1px solid #E30022;
+}
+.ml-lines-table input[type="text"],
+.ml-lines-table input[type="number"],
+.ml-lines-table select {
+  width: 100%;
+  background: #121215;
+  color: #eae6df;
+  border: 1px solid #2e2e33;
+  padding: 4px 6px;
+  box-sizing: border-box;
+}
+.ml-lines-table input[data-field="time"] {
+  font-family: "Consolas", "Lucida Console", monospace !important;
+}
+.ml-lines-table input:focus,
+.ml-lines-table select:focus,
+.ml-field input:focus,
+.ml-field select:focus,
+.ml-lrc-area:focus,
+.ml-preview-input:focus {
+  outline: none;
+  border-color: #E30022;
+}
+
+.ml-style-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+  background: #141417;
+  padding: 12px;
+  border: 1px solid #29292c;
+}
+.ml-section-divider {
+  grid-column: span 2;
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px solid #2b2b30;
+  font-family: "Consolas", "Lucida Console", monospace;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: #9fd3ff;
+}
+.ml-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ml-field label {
+  font-family: "Consolas", "Lucida Console", monospace;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #a6a6ab;
+}
+.ml-field input,
+.ml-field select {
+  background: #0c0c0e;
+  color: #eae6df;
+  border: 1px solid #333338;
+  padding: 5px 8px;
+}
+.ml-field input[type="number"] {
+  font-family: "Consolas", "Lucida Console", monospace !important;
+}
+.ml-field input[type="color"] {
+  padding: 2px;
+  height: 30px;
+  cursor: pointer;
+}
+
+.ml-preview-stage {
+  flex: 0 0 auto;
+  min-height: 150px;
+  border: 1px solid #2d2d32;
+  border-left: 3px solid #E30022;
+  background-color: #080809;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+  background-size: 24px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 18px 16px;
+  box-sizing: border-box;
+  overflow-x: hidden;
+  overflow-y: visible;
+}
+
+.ml-preview-stage .ml-lyrics-box {
+  max-width: 100%;
+  padding: 8px 18px;
+}
+
+.ml-preview-stage .ml-lyrics-text {
+  --ml-client-scale: 0.78;
+}
+
+.ml-preview-controls {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ml-preview-input {
+  flex: 1;
+  min-width: 180px;
+  background: #0c0c0e;
+  color: #eae6df;
+  border: 1px solid #333338;
+  padding: 5px 8px;
+  font-size: 12px;
+}
+
+.ml-lrc-area {
+  flex: 1;
+  background: #0a0a0c;
+  color: #eae6df;
+  border: 1px solid #2f2f34;
+  padding: 10px;
+  font-family: "Consolas", "Lucida Console", monospace !important;
+  resize: none;
+}
+
+.ml-editor-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-top: 8px;
+  border-top: 1px solid #29292c;
+  font-family: "Consolas", "Lucida Console", monospace;
+}
+
+/* Точная подстройка высоты на реальном оверлее (не смещает мини-предпросмотр в редакторе) */
+#ml-lyrics-overlay .ml-lyrics-box {
+  position: relative;
+  top: calc(var(--ml-offset-y, 0vh) * -1);
+}
