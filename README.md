@@ -245,5 +245,3 @@ console.log(MoonLyrics.presets());
 ## Лицензия
 
 MIT License.
-
-```
