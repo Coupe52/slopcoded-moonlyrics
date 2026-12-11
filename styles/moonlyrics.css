@@ -15,7 +15,7 @@
   flex-direction: column;
   align-items: center;
   gap: 10px;
-  padding: 0 3vw;
+  padding: 0 8vw;
   box-sizing: border-box;
   pointer-events: none;
 }
@@ -26,174 +26,17 @@
 .ml-zone.zone-lower  { bottom: 20vh; }
 .ml-zone.zone-bottom { bottom: 9vh; }
 
-/* === Оверлей при привязке к игровому полю (Foundry Canvas) === */
-#ml-canvas-overlay {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 59;
-  overflow: hidden;
-}
-
-#ml-canvas-world {
-  position: absolute;
-  left: 0;
-  top: 0;
-  transform-origin: 0 0;
-  pointer-events: none;
-}
-
-#ml-canvas-world .ml-lyrics-box {
-  position: absolute;
-  width: max-content;
-  max-width: 88vw;
-  transform: translate(-50%, -50%);
-}
-
-#ml-canvas-world .ml-lyrics-box.has-hard-bounds {
-  width: var(--ml-bounds-w, 44vw);
-  max-width: var(--ml-bounds-w, 44vw);
-}
-
-#ml-canvas-world .ml-lyrics-box.bg-full-band {
-  width: 100vw;
-  max-width: 100vw;
-}
-
-/* === Визуальные индикаторы области рандома / жёстких границ === */
-.ml-random-guide {
-  position: absolute;
-  transform: translate(-50%, -50%);
-  box-sizing: border-box;
-  pointer-events: none;
-  z-index: 58;
-  transition: left 0.08s ease-out, top 0.08s ease-out, width 0.08s ease-out, height 0.08s ease-out;
-}
-
-.ml-random-guide.is-hidden {
-  display: none !important;
-}
-
-.ml-random-guide.layer-1 {
-  border: 2px dashed rgba(255, 136, 0, 0.92);
-  background: rgba(255, 136, 0, 0.13);
-  box-shadow: inset 0 0 24px rgba(255, 136, 0, 0.15);
-}
-
-.ml-random-guide.layer-1.is-hard-bounds {
-  border-style: solid;
-  border-width: 2px;
-  background: rgba(255, 136, 0, 0.16);
-}
-
-.ml-random-guide.layer-2 {
-  border: 2px dashed rgba(64, 169, 255, 0.92);
-  background: rgba(64, 169, 255, 0.13);
-  box-shadow: inset 0 0 24px rgba(64, 169, 255, 0.15);
-}
-
-.ml-random-guide.layer-2.is-hard-bounds {
-  border-style: solid;
-  border-width: 2px;
-  background: rgba(64, 169, 255, 0.16);
-}
-
-.ml-random-guide-tag {
-  position: absolute;
-  top: 4px;
-  left: 6px;
-  padding: 2px 6px;
-  font-family: "Consolas", "Lucida Console", monospace;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: #ffffff;
-}
-
-.ml-random-guide.layer-1 .ml-random-guide-tag {
-  background: rgba(255, 120, 0, 0.9);
-}
-
-.ml-random-guide.layer-2 .ml-random-guide-tag {
-  background: rgba(32, 136, 235, 0.9);
-}
-
 .ml-lyrics-box {
-  max-width: 92vw;
+  max-width: 86vw;
   text-align: center;
-  padding: 12px 28px;
+  padding: 12px 32px;
   border-radius: 0;
   transition: opacity 0.2s ease;
   box-sizing: border-box;
 }
 
-/* Жёсткие границы зоны (перенос или обрезка) */
-.ml-lyrics-box.has-hard-bounds {
-  width: var(--ml-bounds-w, 44vw);
-  max-width: var(--ml-bounds-w, 44vw);
-  max-height: var(--ml-bounds-h, 28vh);
-  overflow: hidden;
-}
-
-.ml-lyrics-box.has-hard-bounds.bounds-wrap .ml-lyrics-text {
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-
-.ml-lyrics-box.has-hard-bounds.bounds-clip .ml-lyrics-text {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: clip;
-}
-
-/* Режим Терминала / Титров (накопление и сдвиг строк вверх) */
-.ml-lyrics-box.is-terminal {
-  text-align: left;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  gap: 4px;
-  padding: 14px 20px;
-}
-
-.ml-lyrics-box.is-terminal:not(.has-hard-bounds) {
-  width: 46vw;
-  max-width: 88vw;
-  max-height: 36vh;
-  overflow: hidden;
-}
-
-.ml-terminal-line {
-  width: 100%;
-  line-height: 1.3;
-}
-
-.ml-terminal-line.is-frozen {
-  opacity: 0.88;
-}
-
-.ml-terminal-cursor {
-  display: inline-block;
-  margin-left: 2px;
-  font-weight: 700;
-  animation: mlCursorBlink 0.75s steps(1, end) infinite;
-}
-
-@keyframes mlCursorBlink {
-  0%, 49%  { opacity: 1; }
-  50%, 100% { opacity: 0; }
-}
-
-/* Точная подстройка координат X / Y на экранном оверлее */
-#ml-lyrics-overlay .ml-lyrics-box {
-  position: relative;
-  left: var(--ml-offset-x, 0vw);
-  top: calc(var(--ml-offset-y, 0vh) * -1);
-}
-
 .ml-lyrics-box.is-hidden {
-  display: none !important;
+  display: none;
 }
 
 /* Варианты фона за текстом */
@@ -219,6 +62,8 @@
 .ml-lyrics-box.bg-full-band {
   width: 100vw;
   max-width: 100vw;
+  margin-left: -8vw;
+  margin-right: -8vw;
   padding-left: 8vw;
   padding-right: 8vw;
   background: var(--ml-bg-rgba, rgba(0, 0, 0, 0.85));
@@ -234,6 +79,8 @@
 .ml-preview-stage .ml-lyrics-box.bg-full-band {
   width: 100%;
   max-width: 100%;
+  margin-left: 0;
+  margin-right: 0;
   padding-left: 16px;
   padding-right: 16px;
 }
@@ -256,66 +103,22 @@
   word-break: break-word;
 }
 
-/* Inline-теги внутри текста */
-.ml-tag-accent {
-  color: var(--ml-accent-color, #ff3b5c);
-  text-shadow:
-    0 2px 8px rgba(0, 0, 0, 0.95),
-    0 0 calc(var(--ml-glow-size, 14px) + 6px) var(--ml-accent-color, #ff3b5c);
-}
-
-.ml-tag-bold {
-  font-weight: 800;
-}
-
-.ml-tag-italic {
-  font-style: italic;
-}
-
-.ml-tag-glow {
-  text-shadow:
-    0 0 8px #ffffff,
-    0 0 calc(var(--ml-glow-size, 14px) + 12px) var(--ml-glow-color, #E30022);
-}
-
-.ml-tag-shake .ml-char-inner {
-  animation: mlCharTremble var(--jd, 0.14s) linear infinite !important;
-  animation-delay: var(--jdelay, 0s) !important;
-}
-
-/* Облегчённый рендер для слабых ПК */
-.ml-perf-lite .ml-lyrics-text {
-  -webkit-text-stroke: 0;
-  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95);
-}
-
-/* Пословная и побуквенная разметка */
 .ml-word {
   display: inline-block;
   white-space: nowrap;
 }
 .ml-char-wrap {
   display: inline-block;
-  translate: var(--ml-slope-x, 0px) var(--ml-slope-y, 0px);
+  will-change: transform, opacity, filter;
 }
 .ml-char-inner {
   display: inline-block;
+  will-change: transform;
 }
 
 /* =========================================================
    ВСТРОЕННЫЕ АНИМАЦИИ ПОЯВЛЕНИЯ
    ========================================================= */
-
-.ml-anim-keyboard-type .ml-char-wrap {
-  opacity: 0;
-  animation: mlKeyboardChar 0.08s linear forwards;
-  animation-delay: calc(var(--i) * var(--ml-char-delay, 45ms));
-}
-@keyframes mlKeyboardChar {
-  0%   { opacity: 0; }
-  1%   { opacity: 1; }
-  100% { opacity: 1; }
-}
 
 .ml-anim-ltr-reveal .ml-char-wrap,
 .ml-anim-ltr-reveal-shake .ml-char-wrap {
@@ -324,8 +127,8 @@
   animation-delay: calc(var(--i) * var(--ml-char-delay, 26ms));
 }
 @keyframes mlCharLtrIn {
-  0%   { opacity: 0; transform: translateX(-14px) scale(1.14); }
-  100% { opacity: 1; transform: translateX(0) scale(1); }
+  0%   { opacity: 0; transform: translateX(-14px) scale(1.14); filter: blur(2px); }
+  100% { opacity: 1; transform: translateX(0) scale(1); filter: blur(0); }
 }
 
 .ml-anim-rtl-reveal .ml-char-wrap,
@@ -335,17 +138,17 @@
   animation-delay: calc(var(--ri) * var(--ml-char-delay, 26ms));
 }
 @keyframes mlCharRtlIn {
-  0%   { opacity: 0; transform: translateX(16px) scale(1.18); }
-  100% { opacity: 1; transform: translateX(0) scale(1); }
+  0%   { opacity: 0; transform: translateX(16px) scale(1.18); filter: blur(3px); }
+  100% { opacity: 1; transform: translateX(0) scale(1); filter: blur(0); }
 }
 
 .ml-anim-typewriter .ml-char-wrap {
   opacity: 0;
-  animation: mlTypeSnap 0.1s ease-out forwards;
+  animation: mlTypeSnap 0.08s steps(2, end) forwards;
   animation-delay: calc(var(--i) * var(--ml-char-delay, 28ms));
 }
 @keyframes mlTypeSnap {
-  0%   { opacity: 0; transform: translateY(-5px); }
+  0%   { opacity: 0; transform: translateY(-4px); }
   100% { opacity: 1; transform: translateY(0); }
 }
 
@@ -368,10 +171,12 @@
   0% {
     opacity: 0;
     transform: translate(var(--sx, 20px), var(--sy, -20px)) rotate(var(--srot, 15deg)) scale(1.45);
+    filter: blur(5px);
   }
   100% {
     opacity: 1;
     transform: translate(0, 0) rotate(0deg) scale(1);
+    filter: blur(0);
   }
 }
 
@@ -379,8 +184,8 @@
   animation: mlSlamShake var(--ml-anim-dur, 0.55s) cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 @keyframes mlSlamShake {
-  0%   { opacity: 0; transform: scale(1.75); }
-  32%  { opacity: 1; transform: scale(0.96) translate(-6px, 4px); }
+  0%   { opacity: 0; transform: scale(1.75); filter: blur(6px); }
+  32%  { opacity: 1; transform: scale(0.96) translate(-6px, 4px); filter: blur(0); }
   48%  { transform: scale(1.03) translate(6px, -4px); }
   64%  { transform: scale(0.99) translate(-4px, -2px); }
   80%  { transform: scale(1.01) translate(3px, 2px); }
@@ -395,11 +200,17 @@
     opacity: 0.2;
     clip-path: polygon(100% 0, 120% 0, 100% 100%, 100% 100%);
     transform: translateX(18px) skewX(-12deg);
+    filter: brightness(2.2);
+  }
+  70% {
+    opacity: 1;
+    filter: brightness(1.3);
   }
   100% {
     opacity: 1;
     clip-path: polygon(-10% 0, 110% 0, 110% 100%, -10% 100%);
     transform: translateX(0) skewX(0deg);
+    filter: brightness(1);
   }
 }
 
@@ -412,17 +223,17 @@
     transform: translate(-14px, 3px) skewX(18deg);
     text-shadow: -6px 0 #e30022, 6px 0 #00e5ff;
   }
-  25% {
+  20% {
     opacity: 0.9;
     transform: translate(10px, -3px) skewX(-14deg);
     text-shadow: 5px -2px #e30022, -5px 2px #00e5ff;
   }
-  55% {
-    opacity: 0.6;
+  45% {
+    opacity: 0.5;
     transform: translate(-7px, 2px) skewX(8deg);
     text-shadow: -4px 2px #e30022, 4px -2px #00e5ff;
   }
-  80% {
+  70% {
     opacity: 1;
     transform: translate(4px, -1px) skewX(-4deg);
     text-shadow: 3px 0 #e30022, -3px 0 #00e5ff;
@@ -440,7 +251,7 @@
   animation: mlSmokeExpand var(--ml-anim-dur, 0.65s) ease-out forwards;
 }
 @keyframes mlSmokeExpand {
-  0%   { opacity: 0; filter: blur(10px); letter-spacing: calc(var(--ml-spacing, 0.04em) + 0.22em); transform: scale(1.08); }
+  0%   { opacity: 0; filter: blur(14px); letter-spacing: calc(var(--ml-spacing, 0.04em) + 0.25em); transform: scale(1.08); }
   100% { opacity: 1; filter: blur(0); letter-spacing: var(--ml-spacing, 0.04em); transform: scale(1); }
 }
 
@@ -448,8 +259,8 @@
   animation: mlCinematicZoom var(--ml-anim-dur, 0.6s) cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 @keyframes mlCinematicZoom {
-  0%   { opacity: 0; transform: scale(0.84); }
-  100% { opacity: 1; transform: scale(1); }
+  0%   { opacity: 0; transform: scale(0.84); filter: blur(5px); }
+  100% { opacity: 1; transform: scale(1); filter: blur(0); }
 }
 
 .ml-anim-slide-up {
@@ -497,33 +308,41 @@
   0% {
     opacity: var(--ml-c-op, 0);
     transform: translate(var(--ml-c-x, 0px), var(--ml-c-y, 0px)) scale(var(--ml-c-scale, 1)) rotate(var(--ml-c-rot, 0deg));
+    filter: blur(var(--ml-c-blur, 0px));
   }
   100% {
     opacity: 1;
     transform: translate(0, 0) scale(1) rotate(0deg);
+    filter: blur(0);
   }
 }
 
 /* =========================================================
-   ПОСТОЯННЫЕ ЭФФЕКТЫ (Настраиваемая дрожь, парение, пульсация)
+   ПОСТОЯННЫЕ ЭФФЕКТЫ
    ========================================================= */
 
 .ml-idle-tremble-mild .ml-char-inner {
-  animation: mlCharTremble var(--jd, 0.16s) linear infinite;
+  animation: mlCharTrembleMild var(--jd, 0.2s) linear infinite;
   animation-delay: var(--jdelay, 0s);
+}
+@keyframes mlCharTrembleMild {
+  0%   { transform: translate(0, 0) rotate(0deg); }
+  25%  { transform: translate(var(--jx1, 1px), var(--jy1, -1px)) rotate(var(--jr1, 0.8deg)); }
+  50%  { transform: translate(var(--jx2, -1px), var(--jy2, 1px)) rotate(var(--jr2, -0.8deg)); }
+  75%  { transform: translate(var(--jx3, 1px), var(--jy3, 1px)) rotate(var(--jr1, 0.5deg)); }
+  100% { transform: translate(0, 0) rotate(0deg); }
 }
 
 .ml-idle-tremble-hard .ml-char-inner {
-  animation: mlCharTremble var(--jd, 0.12s) steps(2, end) infinite;
+  animation: mlCharTrembleHard var(--jd, 0.14s) steps(2, end) infinite;
   animation-delay: var(--jdelay, 0s);
 }
-
-@keyframes mlCharTremble {
-  0%   { transform: translate(0, 0) rotate(0deg); }
-  25%  { transform: translate(var(--jx1, 1.5px), var(--jy1, -1.5px)) rotate(var(--jr1, 1deg)); }
-  50%  { transform: translate(var(--jx2, -1.5px), var(--jy2, 1.5px)) rotate(var(--jr2, -1deg)); }
-  75%  { transform: translate(var(--jx3, 1.5px), var(--jy3, 1.5px)) rotate(var(--jr1, 0.8deg)); }
-  100% { transform: translate(0, 0) rotate(0deg); }
+@keyframes mlCharTrembleHard {
+  0%   { transform: translate(var(--jx1, 2.5px), var(--jy1, -2.5px)) rotate(var(--jr1, 2.5deg)); }
+  25%  { transform: translate(var(--jx2, -3px), var(--jy2, 2px)) rotate(var(--jr2, -2.8deg)); }
+  50%  { transform: translate(var(--jx3, 2px), var(--jy3, 3px)) rotate(var(--jr1, 2deg)); }
+  75%  { transform: translate(var(--jx2, -2px), var(--jy1, -2.5px)) rotate(var(--jr2, -2deg)); }
+  100% { transform: translate(var(--jx1, 2.5px), var(--jy1, -2.5px)) rotate(var(--jr1, 2.5deg)); }
 }
 
 .ml-idle-float .ml-char-inner {
@@ -540,7 +359,7 @@
 }
 @keyframes mlPulseGlow {
   0%, 100% { filter: brightness(1); }
-  50%      { filter: brightness(1.24); }
+  50%      { filter: brightness(1.24) drop-shadow(0 0 10px var(--ml-bg-border, #e30022)); }
 }
 
 /* =========================================================
@@ -564,7 +383,7 @@
 }
 
 /* =========================================================
-   ОКНО РЕДАКТОРА — СТРУКТУРИРОВАННЫЕ КАРТОЧКИ И СПРАВКА
+   ОКНО РЕДАКТОРА — BAHNSCHRIFT + CONSOLAS / КАДМИЕВЫЙ КРАСНЫЙ
    ========================================================= */
 .ml-lyrics-app {
   border-radius: 0 !important;
@@ -602,7 +421,6 @@
 }
 
 .ml-editor-root {
-  position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -629,92 +447,8 @@
 .ml-header-toggles {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
   padding-bottom: 4px;
-  flex-wrap: wrap;
-}
-
-.ml-help-btn {
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  font-family: "Consolas", "Lucida Console", monospace !important;
-  font-weight: 700;
-  border-color: #E30022;
-  color: #ffffff;
-}
-
-/* Всплывающее окно справки */
-.ml-help-modal {
-  display: none;
-  position: absolute;
-  inset: 46px 14px 48px 14px;
-  z-index: 25;
-  background: #101014;
-  border: 1px solid #E30022;
-  box-shadow: 0 14px 38px rgba(0, 0, 0, 0.92);
-  padding: 16px 18px;
-  overflow-y: auto;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.ml-help-modal.is-open {
-  display: flex;
-}
-
-.ml-help-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  border-bottom: 1px solid #2a2a30;
-  padding-bottom: 8px;
-}
-
-.ml-help-head strong {
-  font-family: "Consolas", "Lucida Console", monospace;
-  font-size: 13px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: #E30022;
-}
-
-.ml-help-section-title {
-  font-family: "Consolas", "Lucida Console", monospace;
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: #9fd3ff;
-  margin-bottom: 4px;
-}
-
-.ml-help-list {
-  margin: 0;
-  padding-left: 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  color: #d6d3cd;
-  font-size: 12.5px;
-}
-
-.ml-help-tags-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 12px;
-}
-
-.ml-help-tags-table td {
-  padding: 6px 8px;
-  border: 1px solid #25252b;
-  background: #15151a;
-}
-
-.ml-help-tags-table code {
-  font-family: "Consolas", "Lucida Console", monospace;
-  color: #ff7a8f;
-  background: #0b0b0e;
-  padding: 2px 5px;
 }
 
 .ml-tab-btn {
@@ -837,6 +571,7 @@
   background: rgba(227, 0, 34, 0.12);
 }
 
+/* Переключатель слоя в таблице */
 .ml-layer-pill {
   min-width: 28px;
   padding: 3px 6px;
@@ -851,6 +586,7 @@
   color: #9fd3ff;
 }
 
+/* Раскрывающаяся панель индивидуальных настроек строки */
 .ml-override-row td {
   background: #121216;
   border-left: 3px solid #E30022;
@@ -943,6 +679,7 @@
   display: flex;
 }
 
+/* Конструктор своих пресетов анимаций */
 .ml-anim-builder {
   display: none;
   flex-direction: column;
@@ -1030,75 +767,25 @@
   border-color: #E30022;
 }
 
-/* Структурированные карточки настроек */
-.ml-cards-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.ml-style-card {
-  background: #141417;
-  border: 1px solid #29292c;
-  border-left: 2px solid #3a3a42;
-  padding: 10px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.ml-style-card.is-layer2 {
-  border-left-color: #40a9ff;
-}
-
-.ml-style-card-title {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-  padding-bottom: 6px;
-  border-bottom: 1px solid #25252a;
-  font-family: "Consolas", "Lucida Console", monospace;
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
-  color: #eae6df;
-}
-
-.ml-style-card.is-layer2 .ml-style-card-title {
-  color: #9fd3ff;
-}
-
-.ml-zone-presets-inline {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex-wrap: wrap;
-}
-
-.ml-zone-preset-btn {
-  background: #1b1b20;
-  color: #cfccc6;
-  border: 1px solid #34343b;
-  padding: 2px 8px;
-  font-size: 11px;
-  cursor: pointer;
-}
-
-.ml-zone-preset-btn:hover {
-  border-color: #E30022;
-  color: #ffffff;
-  background: rgba(227, 0, 34, 0.16);
-}
-
-.ml-card-grid {
+.ml-style-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px 14px;
+  background: #141417;
+  padding: 12px;
+  border: 1px solid #29292c;
 }
-
+.ml-section-divider {
+  grid-column: span 2;
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px solid #2b2b30;
+  font-family: "Consolas", "Lucida Console", monospace;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: #9fd3ff;
+}
 .ml-field {
   display: flex;
   flex-direction: column;
@@ -1127,25 +814,9 @@
   cursor: pointer;
 }
 
-.ml-inline-subrow {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 2px;
-}
-.ml-inline-subrow.is-hidden {
-  display: none;
-}
-.ml-mini-label {
-  font-family: "Consolas", "Lucida Console", monospace;
-  font-size: 11px;
-  color: #8a8a8e;
-  white-space: nowrap;
-}
-
 .ml-preview-stage {
   flex: 0 0 auto;
-  min-height: 145px;
+  min-height: 150px;
   border: 1px solid #2d2d32;
   border-left: 3px solid #E30022;
   background-color: #080809;
@@ -1158,9 +829,10 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 16px;
+  padding: 18px 16px;
   box-sizing: border-box;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: visible;
 }
 
 .ml-preview-stage .ml-lyrics-box {
@@ -1207,4 +879,10 @@
   padding-top: 8px;
   border-top: 1px solid #29292c;
   font-family: "Consolas", "Lucida Console", monospace;
+}
+
+/* Точная подстройка высоты на реальном оверлее (не смещает мини-предпросмотр в редакторе) */
+#ml-lyrics-overlay .ml-lyrics-box {
+  position: relative;
+  top: calc(var(--ml-offset-y, 0vh) * -1);
 }

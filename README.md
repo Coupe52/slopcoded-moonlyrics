@@ -1,5 +1,6 @@
-###
+### `README.md` (English)
 
+```markdown
 # Slopcoded-MoonLyrics
 
 [English](#en) | [Русский](#ru)
@@ -120,7 +121,7 @@ console.log(MoonLyrics.presets());
 
 MIT License.
 
-
+```
 
 ---
 
@@ -244,3 +245,7 @@ console.log(MoonLyrics.presets());
 ## Лицензия
 
 MIT License.
+
+```
+
+```

@@ -1,15 +1,9 @@
 import {
   MODULE_ID,
   t,
-  initModuleLanguage,
-  applyModuleLanguage,
-  invalidatePresetCaches,
-  getPerformanceMode,
   POSITIONS,
   DEFAULT_CONFIG,
   applyTextElement,
-  computeCoordsWithRandom,
-  clampBoxToViewport,
   getSavedTrackData,
   normalizeTrackStyle,
   normalizeLine,
@@ -22,26 +16,12 @@ import {
 import { LyricsEditorApp } from "./editor.js";
 
 const SOCKET_NAME = `module.${MODULE_ID}`;
-const ZONE_Y_RATIOS = {
-  top: 0.10,
-  upper: 0.22,
-  center: 0.50,
-  lower: 0.78,
-  bottom: 0.88
-};
 
 class LyricsOverlayManager {
   constructor() {
     this.overlay = null;
     this.zones = {};
     this.layerBoxes = { 1: null, 2: null };
-    this.screenGuides = { 1: null, 2: null };
-
-    this.canvasOverlay = null;
-    this.canvasWorld = null;
-    this.canvasLayerBoxes = { 1: null, 2: null };
-    this.canvasGuides = { 1: null, 2: null };
-
     this.activeSoundDoc = null;
     this.activeConfig = null;
     this.linesByLayer = { 1: [], 2: [] };
@@ -49,249 +29,49 @@ class LyricsOverlayManager {
     this.manualActive = { 1: false, 2: false };
     this.manualTimers = { 1: null, 2: null };
     this._lastTime = 0;
-    this._lastPollMs = 0;
     this._loopFinished = false;
-    this._renderSeq = 1;
     this.rafId = null;
   }
 
   init() {
     this._createDOM();
-    this.syncCanvasTransform();
     this.refreshActiveTrack();
   }
 
-  _createGuideEl(layer) {
-    const guide = document.createElement("div");
-    guide.className = `ml-random-guide layer-${layer} is-hidden`;
-    const tag = document.createElement("span");
-    tag.className = "ml-random-guide-tag";
-    tag.textContent = `L${layer} RANDOM`;
-    guide.appendChild(tag);
-    return guide;
-  }
-
   _createDOM() {
-    if (!document.getElementById("ml-lyrics-overlay")) {
-      this.overlay = document.createElement("div");
-      this.overlay.id = "ml-lyrics-overlay";
+    if (document.getElementById("ml-lyrics-overlay")) return;
+    this.overlay = document.createElement("div");
+    this.overlay.id = "ml-lyrics-overlay";
 
-      for (const pos of POSITIONS) {
-        const zone = document.createElement("div");
-        zone.className = `ml-zone zone-${pos}`;
-        this.zones[pos] = zone;
-        this.overlay.appendChild(zone);
-      }
-
-      for (const layer of [1, 2]) {
-        const box = document.createElement("div");
-        box.className = "ml-lyrics-box is-hidden";
-        box.dataset.layer = String(layer);
-        box.style.opacity = "0";
-        this.layerBoxes[layer] = box;
-        this.zones.bottom.appendChild(box);
-
-        const guide = this._createGuideEl(layer);
-        this.screenGuides[layer] = guide;
-        this.overlay.appendChild(guide);
-      }
-
-      document.body.appendChild(this.overlay);
+    for (const pos of POSITIONS) {
+      const zone = document.createElement("div");
+      zone.className = `ml-zone zone-${pos}`;
+      this.zones[pos] = zone;
+      this.overlay.appendChild(zone);
     }
 
-    if (!document.getElementById("ml-canvas-overlay")) {
-      this.canvasOverlay = document.createElement("div");
-      this.canvasOverlay.id = "ml-canvas-overlay";
-
-      this.canvasWorld = document.createElement("div");
-      this.canvasWorld.id = "ml-canvas-world";
-      this.canvasOverlay.appendChild(this.canvasWorld);
-
-      for (const layer of [1, 2]) {
-        const box = document.createElement("div");
-        box.className = "ml-lyrics-box is-hidden";
-        box.dataset.layer = String(layer);
-        box.style.opacity = "0";
-        this.canvasLayerBoxes[layer] = box;
-        this.canvasWorld.appendChild(box);
-
-        const guide = this._createGuideEl(layer);
-        this.canvasGuides[layer] = guide;
-        this.canvasWorld.appendChild(guide);
-      }
-
-      document.body.appendChild(this.canvasOverlay);
+    for (const layer of [1, 2]) {
+      const box = document.createElement("div");
+      box.className = "ml-lyrics-box is-hidden";
+      box.dataset.layer = String(layer);
+      box.style.opacity = "0";
+      this.layerBoxes[layer] = box;
+      this.zones.bottom.appendChild(box);
     }
 
+    document.body.appendChild(this.overlay);
     this._applyClientSettings();
   }
 
   _applyClientSettings() {
+    if (!this.overlay) return;
     const enabled = game.settings.get(MODULE_ID, "clientEnabled");
     const scale = game.settings.get(MODULE_ID, "clientScale");
-    const perf = getPerformanceMode();
-
-    for (const root of [this.overlay, this.canvasOverlay]) {
-      if (!root) continue;
-      root.style.display = enabled ? "block" : "none";
-      root.style.setProperty("--ml-client-scale", scale);
-      root.classList.remove("ml-perf-full", "ml-perf-balanced", "ml-perf-lite");
-      root.classList.add(`ml-perf-${perf}`);
-    }
+    this.overlay.style.display = enabled ? "block" : "none";
+    this.overlay.style.setProperty("--ml-client-scale", scale);
   }
 
-  syncCanvasTransform() {
-    if (!this.canvasWorld) return;
-    const wt = canvas?.ready ? canvas.stage?.worldTransform : null;
-    if (!wt) return;
-    this.canvasWorld.style.transform = `matrix(${wt.a}, ${wt.b}, ${wt.c}, ${wt.d}, ${wt.tx}, ${wt.ty})`;
-  }
-
-  // Геометрия сцены Foundry для центрирования на игровом поле
-  _getSceneBounds() {
-    const sr = canvas?.dimensions?.sceneRect;
-    if (sr && sr.width > 0 && sr.height > 0) {
-      return {
-        x: sr.x,
-        y: sr.y,
-        width: sr.width,
-        height: sr.height,
-        centerX: sr.x + sr.width * 0.5,
-        centerY: sr.y + sr.height * 0.5
-      };
-    }
-    const w = canvas?.dimensions?.width || window.innerWidth;
-    const h = canvas?.dimensions?.height || window.innerHeight;
-    return { x: 0, y: 0, width: w, height: h, centerX: w * 0.5, centerY: h * 0.5 };
-  }
-
-  // Визуальные индикаторы областей рандома (оранжевая и синяя рамки при открытом редакторе)
-  updateEditorGuides(config) {
-    this.clearEditorGuides();
-    if (!config?.style) return;
-
-    const style = normalizeTrackStyle(config.style);
-    const bindToCanvas = Boolean(config.bindToCanvas) && Boolean(canvas?.ready);
-
-    for (const layer of [1, 2]) {
-      const isRandom = layer === 1 ? Boolean(style.randomPosition) : Boolean(style.layer2RandomPosition);
-      if (!isRandom) continue;
-
-      const pos = layer === 1 ? (style.position || "bottom") : (style.layer2Position || "upper");
-      const baseRatio = ZONE_Y_RATIOS[pos] ?? 0.88;
-      const offX = Number(layer === 1 ? style.positionOffsetX : style.layer2PositionOffsetX) || 0;
-      const offY = Number(layer === 1 ? style.positionOffset : style.layer2PositionOffset) || 0;
-      const spreadX = Math.max(0, Math.min(45, Number(layer === 1 ? (style.randomSpreadX ?? 18) : (style.layer2RandomSpreadX ?? 18))));
-      const spreadY = Math.max(0, Math.min(40, Number(layer === 1 ? (style.randomSpreadY ?? 12) : (style.layer2RandomSpreadY ?? 12))));
-
-      if (bindToCanvas) {
-        const guide = this.canvasGuides[layer];
-        if (!guide) continue;
-        const sb = this._getSceneBounds();
-        const cx = sb.centerX + (offX / 100) * sb.width;
-        const cy = sb.centerY + ((baseRatio - 0.5) - offY / 100) * sb.height;
-        const w = Math.max(180, (spreadX * 2 / 100) * sb.width);
-        const h = Math.max(54, (spreadY * 2 / 100) * sb.height);
-
-        guide.style.left = `${cx.toFixed(1)}px`;
-        guide.style.top = `${cy.toFixed(1)}px`;
-        guide.style.width = `${w.toFixed(1)}px`;
-        guide.style.height = `${h.toFixed(1)}px`;
-        guide.classList.remove("is-hidden");
-        this.syncCanvasTransform();
-      } else {
-        const guide = this.screenGuides[layer];
-        if (!guide) continue;
-        const vw = window.innerWidth;
-        const vh = window.innerHeight;
-        const cx = vw * 0.5 + (offX / 100) * vw;
-        const cy = vh * baseRatio - (offY / 100) * vh;
-        const w = Math.max(160, (spreadX * 2 / 100) * vw);
-        const h = Math.max(46, (spreadY * 2 / 100) * vh);
-
-        const clampedCx = Math.min(vw - w * 0.5 - 12, Math.max(w * 0.5 + 12, cx));
-        const clampedCy = Math.min(vh - h * 0.5 - 12, Math.max(h * 0.5 + 12, cy));
-
-        guide.style.left = `${clampedCx.toFixed(1)}px`;
-        guide.style.top = `${clampedCy.toFixed(1)}px`;
-        guide.style.width = `${w.toFixed(1)}px`;
-        guide.style.height = `${h.toFixed(1)}px`;
-        guide.classList.remove("is-hidden");
-      }
-    }
-  }
-
-  clearEditorGuides() {
-    for (const layer of [1, 2]) {
-      this.screenGuides[layer]?.classList.add("is-hidden");
-      this.canvasGuides[layer]?.classList.add("is-hidden");
-    }
-  }
-
-  _hideScreenLayer(layer) {
-    const box = this.layerBoxes[layer];
-    if (!box) return;
-    box.style.opacity = "0";
-    box.classList.add("is-hidden");
-    box.innerHTML = "";
-  }
-
-  _hideCanvasLayer(layer) {
-    const box = this.canvasLayerBoxes[layer];
-    if (!box) return;
-    box.style.opacity = "0";
-    box.classList.add("is-hidden");
-    box.innerHTML = "";
-  }
-
-  _hideLayer(layer) {
-    this._hideScreenLayer(layer);
-    this._hideCanvasLayer(layer);
-  }
-
-  _placeAndRenderLayer(layer, text, style, lineColor = "", bindToCanvas = false) {
-    this._renderSeq += 13;
-    const seed = this._renderSeq;
-
-    // Режим привязки к игровому полю (центрирован по самой сцене Foundry)
-    if (bindToCanvas && canvas?.ready && canvas?.stage?.worldTransform && this.canvasLayerBoxes[layer]) {
-      this._hideScreenLayer(layer);
-      const box = this.canvasLayerBoxes[layer];
-      box.classList.remove("is-hidden");
-      box.style.opacity = "1";
-
-      applyTextElement(box, text, style, lineColor, seed, { skipScreenOffsets: true });
-
-      const { offX, offY } = computeCoordsWithRandom(style, seed);
-      const sb = this._getSceneBounds();
-      const pos = POSITIONS.includes(style.position) ? style.position : "bottom";
-      const baseRatio = ZONE_Y_RATIOS[pos] ?? 0.88;
-
-      let worldX = sb.centerX + (offX / 100) * sb.width;
-      let worldY = sb.centerY + ((baseRatio - 0.5) - offY / 100) * sb.height;
-
-      const halfW = (box.offsetWidth || 240) * 0.5;
-      const halfH = (box.offsetHeight || 50) * 0.5;
-      const rawSlopeExtra = Number(box.dataset.mlSlopeExtraY) || 0;
-      const maxSlopeExtra = Math.max(0, sb.height * 0.44 - halfH);
-      const slopeExtra = Math.min(maxSlopeExtra, rawSlopeExtra);
-
-      const minX = sb.x + Math.max(24, sb.width * 0.02) + halfW;
-      const maxX = sb.x + sb.width - Math.max(24, sb.width * 0.02) - halfW;
-      const minY = sb.y + Math.max(24, sb.height * 0.02) + halfH + slopeExtra;
-      const maxY = sb.y + sb.height - Math.max(24, sb.height * 0.02) - halfH - slopeExtra;
-
-      worldX = minX <= maxX ? Math.min(maxX, Math.max(minX, worldX)) : sb.centerX;
-      worldY = minY <= maxY ? Math.min(maxY, Math.max(minY, worldY)) : sb.centerY;
-
-      box.style.left = `${worldX.toFixed(1)}px`;
-      box.style.top = `${worldY.toFixed(1)}px`;
-      this.syncCanvasTransform();
-      return;
-    }
-
-    // Стандартный режим экранного оверлея (HUD)
-    this._hideCanvasLayer(layer);
+  _placeAndRenderLayer(layer, text, style, lineColor = "") {
     const box = this.layerBoxes[layer];
     if (!box) return;
     const pos = POSITIONS.includes(style.position) ? style.position : "bottom";
@@ -302,15 +82,19 @@ class LyricsOverlayManager {
     }
     box.classList.remove("is-hidden");
     box.style.opacity = "1";
-    applyTextElement(box, text, style, lineColor, seed);
+    applyTextElement(box, text, style, lineColor);
+  }
 
-    if (style.backdropType !== "full-band") {
-      requestAnimationFrame(() => clampBoxToViewport(box));
-    }
+  _hideLayer(layer) {
+    const box = this.layerBoxes[layer];
+    if (!box) return;
+    box.style.opacity = "0";
+    box.classList.add("is-hidden");
+    box.innerHTML = "";
   }
 
   // === Ручной вывод (Macro API / Socket) ===
-  showManual(text, style, { layer = 1, duration = 0, bindToCanvas = false } = {}) {
+  showManual(text, style, { layer = 1, duration = 0 } = {}) {
     const targetLayer = Number(layer) === 2 ? 2 : 1;
     if (this.manualTimers[targetLayer]) {
       clearTimeout(this.manualTimers[targetLayer]);
@@ -324,7 +108,7 @@ class LyricsOverlayManager {
     }
 
     this.manualActive[targetLayer] = true;
-    this._placeAndRenderLayer(targetLayer, clean, style, "", Boolean(bindToCanvas));
+    this._placeAndRenderLayer(targetLayer, clean, style);
 
     const durSec = Number(duration);
     if (Number.isFinite(durSec) && durSec > 0) {
@@ -347,11 +131,6 @@ class LyricsOverlayManager {
     }
   }
 
-  forceRerenderActive() {
-    this.currentLineIndex = { 1: -2, 2: -2 };
-    this._lastPollMs = 0;
-  }
-
   // === Синхронизация с плейлистами Foundry ===
   refreshActiveTrack() {
     let foundDoc = null;
@@ -369,7 +148,6 @@ class LyricsOverlayManager {
             foundry.utils.deepClone(cfg)
           );
           foundConfig.loopLyrics = cfg.loopLyrics !== false;
-          foundConfig.bindToCanvas = Boolean(cfg.bindToCanvas);
           foundConfig.style = normalizeTrackStyle(cfg.style ?? foundConfig.style);
           foundConfig.lines = (foundConfig.lines ?? []).map(normalizeLine).sort((a, b) => a.time - b.time);
           break;
@@ -399,7 +177,6 @@ class LyricsOverlayManager {
       2: foundConfig.lines.filter(l => l.layer === 2)
     };
     this.currentLineIndex = { 1: -2, 2: -2 };
-    this._lastPollMs = 0;
 
     if (!sameSound) {
       this._lastTime = 0;
@@ -411,8 +188,8 @@ class LyricsOverlayManager {
 
   _startLoop() {
     if (this.rafId) return;
-    const tick = now => {
-      this._updateFrame(now);
+    const tick = () => {
+      this._updateFrame();
       this.rafId = requestAnimationFrame(tick);
     };
     this.rafId = requestAnimationFrame(tick);
@@ -425,10 +202,7 @@ class LyricsOverlayManager {
     }
   }
 
-  _updateFrame(now = performance.now()) {
-    if (now - this._lastPollMs < 32) return;
-    this._lastPollMs = now;
-
+  _updateFrame() {
     if (!this.activeSoundDoc || !this.activeConfig) return;
     const soundInstance = this.activeSoundDoc.sound;
 
@@ -452,6 +226,7 @@ class LyricsOverlayManager {
       rawTime = rawTime % duration;
     }
 
+    // Детект перехода трека на новый круг (луп)
     if (rawTime + 0.5 < this._lastTime) {
       if (!this.activeConfig.loopLyrics) {
         this._loopFinished = true;
@@ -470,7 +245,6 @@ class LyricsOverlayManager {
     if (this._loopFinished) return;
 
     const currentTime = rawTime + (this.activeConfig.offset || 0);
-    const bindToCanvas = Boolean(this.activeConfig.bindToCanvas);
 
     for (const layer of [1, 2]) {
       if (this.manualActive[layer]) continue;
@@ -506,13 +280,16 @@ class LyricsOverlayManager {
       }
 
       const resolvedStyle = resolveLineStyle(this.activeConfig.style, line);
-      this._placeAndRenderLayer(layer, text, resolvedStyle, "", bindToCanvas);
+      this._placeAndRenderLayer(layer, text, resolvedStyle);
     }
   }
 }
 
 const manager = new LyricsOverlayManager();
 
+// =========================================================
+// MACRO API (MoonLyrics.show / MoonLyrics.hide / MoonLyrics.presets)
+// =========================================================
 function buildApiStyle(options = {}) {
   const base = options.preset
     ? resolvePresetStyle(options.preset)
@@ -522,13 +299,8 @@ function buildApiStyle(options = {}) {
   const directKeys = [
     "font", "googleFont", "size", "color", "strokeColor", "strokeWidth",
     "glowColor", "glowSize", "weight", "fontStyle", "transform", "spacing",
-    "position", "positionOffset", "positionOffsetX",
-    "randomPosition", "randomSpreadX", "randomSpreadY",
-    "backdropType", "backdropColor", "backdropOpacity",
-    "animation", "idleEffect", "trembleIntensity", "trembleAmplitude", "trembleTiming",
-    "angledBaseline", "angledBaselineMode", "angledBaselineAngle",
-    "angledBaselineRangeMin", "angledBaselineRangeMax",
-    "animDuration", "customAnim"
+    "position", "positionOffset", "backdropType", "backdropColor", "backdropOpacity",
+    "animation", "idleEffect", "animDuration", "customAnim"
   ];
   for (const key of directKeys) {
     if (options[key] !== undefined) overrides[key] = options[key];
@@ -536,14 +308,26 @@ function buildApiStyle(options = {}) {
   if (options.offsetY !== undefined && overrides.positionOffset === undefined) {
     overrides.positionOffset = Number(options.offsetY) || 0;
   }
-  if (options.offsetX !== undefined && overrides.positionOffsetX === undefined) {
-    overrides.positionOffsetX = Number(options.offsetX) || 0;
-  }
 
   return normalizeTrackStyle(foundry.utils.mergeObject(base, overrides));
 }
 
 const MoonLyricsAPI = {
+  /**
+   * Показать текст всем игрокам (или локально при options.local = true).
+   * @param {string} text - Текст сообщения
+   * @param {object} [options]
+   * @param {string} [options.preset] - Имя или ключ оформления (встроенного или пользовательского)
+   * @param {number} [options.duration=4] - Длительность в секундах (0 = не скрывать автоматически)
+   * @param {number} [options.layer=1] - Слой (1 или 2)
+   * @param {boolean} [options.local=false] - Показать только себе, без рассылки игрокам
+   * @param {string} [options.position] - "bottom" | "lower" | "center" | "upper" | "top"
+   * @param {string} [options.animation] - Ключ анимации (например "slam-shake", "ltr-reveal-shake")
+   * @param {string} [options.idleEffect] - "none" | "tremble-mild" | "tremble-hard" | "float" | "pulse"
+   * @param {string} [options.googleFont] - Любой шрифт из Google Fonts (например "Cinzel")
+   * @param {string} [options.color] - HEX цвет текста
+   * @param {number} [options.size] - Размер шрифта в px
+   */
   show(text, options = {}) {
     const localOnly = Boolean(options.local);
     if (!localOnly && !game.user?.isGM) {
@@ -554,16 +338,21 @@ const MoonLyricsAPI = {
     const style = buildApiStyle(options);
     const layer = Number(options.layer) === 2 ? 2 : 1;
     const duration = options.duration !== undefined ? Number(options.duration) : 4;
-    const bindToCanvas = Boolean(options.bindToCanvas);
 
-    const payload = { action: "show", text: String(text ?? ""), style, layer, duration, bindToCanvas };
-    manager.showManual(payload.text, payload.style, { layer, duration, bindToCanvas });
+    const payload = { action: "show", text: String(text ?? ""), style, layer, duration };
+    manager.showManual(payload.text, payload.style, { layer, duration });
 
     if (!localOnly) {
       game.socket.emit(SOCKET_NAME, payload);
     }
   },
 
+  /**
+   * Скрыть текст, выведенный через макрос.
+   * @param {number|null} [layer=null] - 1, 2 или null (скрыть оба слоя)
+   * @param {object} [options]
+   * @param {boolean} [options.local=false]
+   */
   hide(layer = null, options = {}) {
     const localOnly = Boolean(options.local);
     if (!localOnly && !game.user?.isGM) {
@@ -577,6 +366,9 @@ const MoonLyricsAPI = {
     }
   },
 
+  /**
+   * Возвращает список доступных оформлений (встроенных и пользовательских).
+   */
   presets() {
     const builtIn = Object.entries(STYLE_PRESETS).map(([key, p]) => ({
       id: key,
@@ -589,14 +381,6 @@ const MoonLyricsAPI = {
       custom: true
     }));
     return [...builtIn, ...custom];
-  },
-
-  _updateGuides(config) {
-    manager.updateEditorGuides(config);
-  },
-
-  _clearGuides() {
-    manager.clearEditorGuides();
   }
 };
 
@@ -636,39 +420,6 @@ function injectPlaylistButtons(root) {
 }
 
 Hooks.once("init", () => {
-  game.settings.register(MODULE_ID, "language", {
-    name: "MOONLYRICS.Settings.LanguageName",
-    hint: "MOONLYRICS.Settings.LanguageHint",
-    scope: "client",
-    config: true,
-    type: String,
-    choices: {
-      auto: "MOONLYRICS.Settings.LanguageAuto",
-      ru: "Русский",
-      en: "English"
-    },
-    default: "auto",
-    onChange: value => applyModuleLanguage(value)
-  });
-
-  game.settings.register(MODULE_ID, "performanceMode", {
-    name: "MOONLYRICS.Settings.PerformanceName",
-    hint: "MOONLYRICS.Settings.PerformanceHint",
-    scope: "client",
-    config: true,
-    type: String,
-    choices: {
-      full: "MOONLYRICS.Settings.PerfFull",
-      balanced: "MOONLYRICS.Settings.PerfBalanced",
-      lite: "MOONLYRICS.Settings.PerfLite"
-    },
-    default: "full",
-    onChange: () => {
-      manager._applyClientSettings();
-      manager.forceRerenderActive();
-    }
-  });
-
   game.settings.register(MODULE_ID, "clientEnabled", {
     name: "MOONLYRICS.Settings.ClientEnabledName",
     hint: "MOONLYRICS.Settings.ClientEnabledHint",
@@ -694,21 +445,15 @@ Hooks.once("init", () => {
     scope: "world",
     config: false,
     type: Object,
-    default: {},
-    onChange: () => invalidatePresetCaches()
+    default: {}
   });
 
   game.settings.register(MODULE_ID, "customStylePresets", {
     scope: "world",
     config: false,
     type: Object,
-    default: {},
-    onChange: () => invalidatePresetCaches()
+    default: {}
   });
-});
-
-Hooks.once("i18nInit", async () => {
-  await initModuleLanguage();
 });
 
 Hooks.once("ready", () => {
@@ -723,8 +468,7 @@ Hooks.once("ready", () => {
     if (payload.action === "show") {
       manager.showManual(payload.text, payload.style, {
         layer: payload.layer,
-        duration: payload.duration,
-        bindToCanvas: payload.bindToCanvas
+        duration: payload.duration
       });
     } else if (payload.action === "hide") {
       manager.hideManual(payload.layer ?? null);
@@ -734,9 +478,6 @@ Hooks.once("ready", () => {
   const dirEl = ui.playlists?.element;
   if (dirEl) injectPlaylistButtons(dirEl instanceof HTMLElement ? dirEl : dirEl[0]);
 });
-
-Hooks.on("canvasPan", () => manager.syncCanvasTransform());
-Hooks.on("canvasReady", () => manager.syncCanvasTransform());
 
 Hooks.on("updatePlaylistSound", () => manager.refreshActiveTrack());
 Hooks.on("updatePlaylist", () => manager.refreshActiveTrack());
