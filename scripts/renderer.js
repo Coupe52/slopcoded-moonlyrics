@@ -6,17 +6,64 @@ export function t(key, data = null) {
   return data ? game.i18n.format(key, data) : game.i18n.localize(key);
 }
 
+const DICT_CACHE = {};
+let originalTranslations = null;
+
+export async function initModuleLanguage() {
+  originalTranslations = game.i18n?.translations?.MOONLYRICS
+    ? foundry.utils.deepClone(game.i18n.translations.MOONLYRICS)
+    : null;
+
+  const lang = game.settings.get(MODULE_ID, "language") || "auto";
+  if (lang !== "auto") {
+    await applyModuleLanguage(lang, { rerender: false });
+  }
+}
+
+export async function applyModuleLanguage(lang = "auto", { rerender = true } = {}) {
+  if (!game?.i18n?.translations) return;
+
+  if (lang === "auto") {
+    if (originalTranslations) {
+      game.i18n.translations.MOONLYRICS = foundry.utils.deepClone(originalTranslations);
+    } else {
+      delete game.i18n.translations.MOONLYRICS;
+    }
+  } else if (lang === "ru" || lang === "en") {
+    if (!DICT_CACHE[lang]) {
+      try {
+        const resp = await fetch(`modules/${MODULE_ID}/lang/${lang}.json`);
+        if (resp.ok) DICT_CACHE[lang] = await resp.json();
+      } catch (err) {
+        console.warn(`${MODULE_ID} | Failed to load language "${lang}":`, err);
+      }
+    }
+    if (DICT_CACHE[lang]?.MOONLYRICS) {
+      game.i18n.translations.MOONLYRICS = foundry.utils.deepClone(DICT_CACHE[lang].MOONLYRICS);
+    }
+  }
+
+  if (rerender) {
+    ui.playlists?.render();
+    foundry.applications?.instances?.get("ml-lyrics-editor")?.render();
+    if (game.settings?.sheet?.rendered) game.settings.sheet.render();
+    foundry.applications?.instances?.get("client-settings")?.render();
+  }
+}
+
 export const POSITIONS = ["bottom", "lower", "center", "upper", "top"];
 
 export const DEFAULT_CONFIG = {
   enabled: true,
   loopLyrics: true,
+  bindToCanvas: false,
   offset: 0,
   style: {
     font: "'Cormorant Garamond', 'Palatino Linotype', Georgia, serif",
     googleFont: "",
     size: 42,
     color: "#f2eee6",
+    accentColor: "#ff2a4b",
     strokeColor: "#000000",
     strokeWidth: 1.5,
     glowColor: "#e30022",
@@ -26,20 +73,116 @@ export const DEFAULT_CONFIG = {
     transform: "none",
     spacing: 0.04,
     position: "bottom",
+    positionOffset: 0,
+    positionOffsetX: 0,
+    zoneMode: "single",
+    terminalCursor: true,
+    hardBounds: false,
+    boundsWidth: 46,
+    boundsHeight: 30,
+    boundsOverflow: "wrap",
+    randomPosition: false,
+    randomSpreadX: 18,
+    randomSpreadY: 12,
     backdropType: "gradient",
     backdropColor: "#000000",
     backdropOpacity: 0.78,
     animation: "ltr-reveal-shake",
     idleEffect: "none",
+    trembleIntensity: 100,
+    trembleAmplitude: 2.0,
+    trembleTiming: 160,
+    angledBaseline: false,
+    angledBaselineMode: "off",
+    angledBaselineAngle: 5,
+    angledBaselineRangeMin: -15,
+    angledBaselineRangeMax: 15,
     animDuration: 0.55,
     customAnim: null,
     // Слой 2 (дуэты / бэк-вокал)
     layer2Position: "upper",
+    layer2PositionOffset: 0,
+    layer2PositionOffsetX: 0,
+    layer2ZoneMode: "single",
+    layer2TerminalCursor: true,
+    layer2HardBounds: false,
+    layer2BoundsWidth: 46,
+    layer2BoundsHeight: 26,
+    layer2BoundsOverflow: "wrap",
+    layer2RandomPosition: false,
+    layer2RandomSpreadX: 18,
+    layer2RandomSpreadY: 12,
+    layer2Font: "",
+    layer2GoogleFont: "",
+    layer2AngledBaselineMode: "",
+    layer2AngledBaselineAngle: 5,
+    layer2AngledBaselineRangeMin: -15,
+    layer2AngledBaselineRangeMax: 15,
     layer2Color: "#9fd3ff",
     layer2SizeScale: 0.85,
     layer2Animation: ""
   },
   lines: []
+};
+
+export const ZONE_PRESETS = {
+  subtitles: {
+    labelKey: "MOONLYRICS.Editor.ZonePresetSubtitles",
+    style: {
+      position: "bottom",
+      positionOffset: 0,
+      positionOffsetX: 0,
+      zoneMode: "single",
+      hardBounds: false,
+      randomPosition: false,
+      backdropType: "gradient"
+    }
+  },
+  center: {
+    labelKey: "MOONLYRICS.Editor.ZonePresetCenter",
+    style: {
+      position: "center",
+      positionOffset: 0,
+      positionOffsetX: 0,
+      zoneMode: "single",
+      hardBounds: true,
+      boundsWidth: 66,
+      boundsHeight: 34,
+      boundsOverflow: "wrap",
+      randomPosition: false,
+      backdropType: "none"
+    }
+  },
+  terminal: {
+    labelKey: "MOONLYRICS.Editor.ZonePresetTerminal",
+    style: {
+      position: "upper",
+      positionOffset: -6,
+      positionOffsetX: -22,
+      zoneMode: "terminal",
+      terminalCursor: true,
+      hardBounds: true,
+      boundsWidth: 42,
+      boundsHeight: 42,
+      boundsOverflow: "wrap",
+      randomPosition: false,
+      backdropType: "framed"
+    }
+  },
+  scatter: {
+    labelKey: "MOONLYRICS.Editor.ZonePresetScatter",
+    style: {
+      position: "center",
+      positionOffset: 0,
+      positionOffsetX: 0,
+      zoneMode: "single",
+      hardBounds: false,
+      randomPosition: true,
+      randomSpreadX: 26,
+      randomSpreadY: 22,
+      backdropType: "none"
+    }
+  }
 };
 
 export const DEFAULT_CUSTOM_ANIM = {
@@ -117,6 +260,7 @@ export const FONT_GROUPS = [
 ];
 
 export const ANIMATION_KEYS = [
+  "keyboard-type",
   "ltr-reveal-shake",
   "ltr-reveal",
   "rtl-reveal-shake",
@@ -166,6 +310,7 @@ export const STYLE_PRESETS = {
       googleFont: "",
       size: 46,
       color: "#f2eee6",
+      accentColor: "#ff2a4b",
       strokeColor: "#000000",
       strokeWidth: 1.5,
       glowColor: "#e30022",
@@ -189,6 +334,7 @@ export const STYLE_PRESETS = {
       googleFont: "",
       size: 48,
       color: "#e30022",
+      accentColor: "#ffffff",
       strokeColor: "#000000",
       strokeWidth: 2.5,
       glowColor: "#940016",
@@ -212,6 +358,7 @@ export const STYLE_PRESETS = {
       googleFont: "",
       size: 44,
       color: "#efe3c8",
+      accentColor: "#e09f5a",
       strokeColor: "#140c08",
       strokeWidth: 1.5,
       glowColor: "#8c6239",
@@ -233,8 +380,9 @@ export const STYLE_PRESETS = {
     style: {
       font: "'JetBrains Mono', Consolas, monospace",
       googleFont: "",
-      size: 34,
+      size: 32,
       color: "#6bff9e",
+      accentColor: "#ff5566",
       strokeColor: "#001408",
       strokeWidth: 1.5,
       glowColor: "#00d95a",
@@ -245,9 +393,9 @@ export const STYLE_PRESETS = {
       backdropType: "framed",
       backdropColor: "#020b05",
       backdropOpacity: 0.88,
-      animation: "glitch-heavy",
-      idleEffect: "tremble-mild",
-      animDuration: 0.45,
+      animation: "keyboard-type",
+      idleEffect: "none",
+      animDuration: 0.65,
       customAnim: null
     }
   },
@@ -258,6 +406,7 @@ export const STYLE_PRESETS = {
       googleFont: "",
       size: 48,
       color: "#dceeff",
+      accentColor: "#7cc4ff",
       strokeColor: "#06101c",
       strokeWidth: 1.5,
       glowColor: "#63b3ff",
@@ -281,6 +430,7 @@ export const STYLE_PRESETS = {
       googleFont: "",
       size: 38,
       color: "#ffffff",
+      accentColor: "#ffd166",
       strokeColor: "#000000",
       strokeWidth: 1.5,
       glowColor: "#000000",
@@ -299,7 +449,6 @@ export const STYLE_PRESETS = {
   }
 };
 
-// Карта встроенных Google Fonts (CSS font-family -> имя в Google Fonts)
 const CURATED_GFONT_MAP = new Map();
 for (const f of FONT_GROUPS[0].fonts) {
   if (f.gfont) CURATED_GFONT_MAP.set(f.value, f.gfont);
@@ -318,7 +467,6 @@ export function ensureGoogleFont(familyName) {
   const link = document.createElement("link");
   link.rel = "stylesheet";
   link.dataset.mlGfont = key;
-  // Загружаем обычное, жирное и курсивное начертание (при отсутствии варианта Google просто отдаст доступные)
   link.href = `https://fonts.googleapis.com/css2?family=${encoded}:ital,wght@0,400;0,700;1,400;1,700&display=swap`;
   document.head.appendChild(link);
 }
@@ -339,6 +487,12 @@ export function resolveFontFamily(style) {
 export function preloadTrackFonts(config) {
   if (!config) return;
   resolveFontFamily(config.style);
+  if (config.style?.layer2Font || config.style?.layer2GoogleFont) {
+    resolveFontFamily({
+      font: config.style.layer2Font || config.style.font,
+      googleFont: config.style.layer2GoogleFont || ""
+    });
+  }
   for (const line of config.lines ?? []) {
     if (line?.overrides?.googleFont || line?.overrides?.font) {
       resolveFontFamily({
@@ -350,6 +504,7 @@ export function preloadTrackFonts(config) {
 }
 
 const PER_CHAR_ANIMATIONS = new Set([
+  "keyboard-type",
   "ltr-reveal",
   "ltr-reveal-shake",
   "rtl-reveal",
@@ -384,19 +539,100 @@ function hexToRgba(hex, alpha) {
   return `rgba(${r}, ${g}, ${b}, ${Number.isFinite(a) ? a : 0.78})`;
 }
 
-export function getCustomAnimPresets() {
-  try {
-    return foundry.utils.deepClone(game.settings.get(MODULE_ID, "customAnimPresets") ?? {});
-  } catch {
-    return {};
+// Парсер встроенных inline-тегов ({accent}, {color:#hex}, {b}, {i}, {shake}, {glow}, {br})
+export function parseInlineTags(rawText) {
+  const str = String(rawText ?? "");
+  if (!str.includes("{")) {
+    return [{ text: str, accent: false, color: "", bold: false, italic: false, shake: false, glow: false }];
   }
+
+  const tagRegex = /\{(accent|\/accent|b|\/b|i|\/i|shake|\/shake|glow|\/glow|br|\/color|color:([#a-zA-Z0-9(),.\s%-]+))\}/gi;
+  const segments = [];
+  const state = { accent: false, color: "", bold: false, italic: false, shake: false, glow: false };
+  let lastIndex = 0;
+  let match;
+
+  while ((match = tagRegex.exec(str)) !== null) {
+    if (match.index > lastIndex) {
+      segments.push({ text: str.slice(lastIndex, match.index), ...state });
+    }
+    const token = match[1].toLowerCase();
+    if (token === "br") {
+      segments.push({ br: true });
+    } else if (token === "accent") {
+      state.accent = true;
+    } else if (token === "/accent") {
+      state.accent = false;
+    } else if (token === "b") {
+      state.bold = true;
+    } else if (token === "/b") {
+      state.bold = false;
+    } else if (token === "i") {
+      state.italic = true;
+    } else if (token === "/i") {
+      state.italic = false;
+    } else if (token === "shake") {
+      state.shake = true;
+    } else if (token === "/shake") {
+      state.shake = false;
+    } else if (token === "glow") {
+      state.glow = true;
+    } else if (token === "/glow") {
+      state.glow = false;
+    } else if (token === "/color") {
+      state.color = "";
+    } else if (token.startsWith("color:") && match[2]) {
+      const candidate = match[2].trim();
+      if (/^#[0-9a-fA-F]{3,8}$|^[a-zA-Z]{3,20}$/.test(candidate)) {
+        state.color = candidate;
+      }
+    }
+    lastIndex = tagRegex.lastIndex;
+  }
+
+  if (lastIndex < str.length) {
+    segments.push({ text: str.slice(lastIndex), ...state });
+  }
+
+  return segments.length
+    ? segments
+    : [{ text: str, accent: false, color: "", bold: false, italic: false, shake: false, glow: false }];
+}
+
+// Лёгкий кэш пресетов
+let _animPresetsCache = null;
+let _stylePresetsCache = null;
+
+export function invalidatePresetCaches() {
+  _animPresetsCache = null;
+  _stylePresetsCache = null;
+}
+
+export function getCustomAnimPresets() {
+  if (_animPresetsCache) return _animPresetsCache;
+  try {
+    _animPresetsCache = foundry.utils.deepClone(game.settings.get(MODULE_ID, "customAnimPresets") ?? {});
+  } catch {
+    _animPresetsCache = {};
+  }
+  return _animPresetsCache;
 }
 
 export function getCustomStylePresets() {
+  if (_stylePresetsCache) return _stylePresetsCache;
   try {
-    return foundry.utils.deepClone(game.settings.get(MODULE_ID, "customStylePresets") ?? {});
+    _stylePresetsCache = foundry.utils.deepClone(game.settings.get(MODULE_ID, "customStylePresets") ?? {});
   } catch {
-    return {};
+    _stylePresetsCache = {};
+  }
+  return _stylePresetsCache;
+}
+
+export function getPerformanceMode() {
+  try {
+    return game.settings.get(MODULE_ID, "performanceMode") || "full";
+  } catch {
+    return "full";
   }
 }
 
@@ -465,6 +701,17 @@ export function normalizeTrackStyle(rawStyle = {}) {
   if (!rawStyle.backdropType && typeof rawStyle.backdrop === "boolean") {
     style.backdropType = rawStyle.backdrop ? "gradient" : "none";
   }
+
+  if (rawStyle.angledBaseline === false && (!rawStyle.angledBaselineMode || rawStyle.angledBaselineMode === "random")) {
+    style.angledBaselineMode = "off";
+  } else if (style.angledBaselineMode === "random") {
+    style.angledBaselineMode = style.angledBaseline ? "small-random" : "off";
+  }
+  style.angledBaseline = style.angledBaselineMode !== "off";
+
+  if (style.layer2AngledBaselineMode === "random") {
+    style.layer2AngledBaselineMode = "small-random";
+  }
   return style;
 }
 
@@ -478,27 +725,30 @@ export function normalizeLine(line = {}) {
   };
 }
 
+function hasNumOverride(val) {
+  return val !== undefined && val !== null && val !== "" && Number.isFinite(Number(val));
+}
+
 export function hasLineOverrides(line) {
   const ov = line?.overrides;
   if (!ov) return false;
-  const hasPosOffset =
-    ov.positionOffset !== undefined &&
-    ov.positionOffset !== null &&
-    ov.positionOffset !== "" &&
-    Number.isFinite(Number(ov.positionOffset));
   return Boolean(
     ov.position ||
-    hasPosOffset ||
+    hasNumOverride(ov.positionOffset) ||
+    hasNumOverride(ov.positionOffsetX) ||
     ov.font ||
     ov.googleFont ||
     ov.animation ||
     ov.idleEffect ||
     ov.backdropType ||
+    (ov.angledBaseline && ov.angledBaseline !== "inherit") ||
+    hasNumOverride(ov.angledBaselineAngle) ||
+    hasNumOverride(ov.angledBaselineRangeMin) ||
+    hasNumOverride(ov.angledBaselineRangeMax) ||
     (Number.isFinite(Number(ov.size)) && Number(ov.size) > 0)
   );
 }
 
-// Собирает итоговый стиль для конкретной строки с учётом Слоя 2 и индивидуальных переопределений
 export function resolveLineStyle(baseStyle, line = {}) {
   const style = normalizeTrackStyle(baseStyle);
   const layer = Number(line.layer) === 2 ? 2 : 1;
@@ -506,6 +756,39 @@ export function resolveLineStyle(baseStyle, line = {}) {
   if (layer === 2) {
     if (style.layer2Position) style.position = style.layer2Position;
     style.positionOffset = Number(style.layer2PositionOffset) || 0;
+    style.positionOffsetX = Number(style.layer2PositionOffsetX) || 0;
+    style.zoneMode = style.layer2ZoneMode || "single";
+    style.terminalCursor = style.layer2TerminalCursor !== false;
+    style.hardBounds = Boolean(style.layer2HardBounds);
+    style.boundsWidth = Number(style.layer2BoundsWidth ?? 46);
+    style.boundsHeight = Number(style.layer2BoundsHeight ?? 26);
+    style.boundsOverflow = style.layer2BoundsOverflow || "wrap";
+    style.randomPosition = Boolean(style.layer2RandomPosition);
+    style.randomSpreadX = Number(style.layer2RandomSpreadX ?? 18);
+    style.randomSpreadY = Number(style.layer2RandomSpreadY ?? 12);
+
+    if (style.layer2Font) {
+      style.font = style.layer2Font;
+      if (!style.layer2GoogleFont) style.googleFont = "";
+    }
+    if (style.layer2GoogleFont) {
+      style.googleFont = style.layer2GoogleFont;
+    }
+
+    if (style.layer2AngledBaselineMode) {
+      style.angledBaselineMode = style.layer2AngledBaselineMode;
+      style.angledBaseline = style.angledBaselineMode !== "off";
+      if (hasNumOverride(style.layer2AngledBaselineAngle)) {
+        style.angledBaselineAngle = Number(style.layer2AngledBaselineAngle);
+      }
+      if (hasNumOverride(style.layer2AngledBaselineRangeMin)) {
+        style.angledBaselineRangeMin = Number(style.layer2AngledBaselineRangeMin);
+      }
+      if (hasNumOverride(style.layer2AngledBaselineRangeMax)) {
+        style.angledBaselineRangeMax = Number(style.layer2AngledBaselineRangeMax);
+      }
+    }
+
     if (style.layer2Color) style.color = style.layer2Color;
     const scale = Number(style.layer2SizeScale);
     if (Number.isFinite(scale) && scale > 0) {
@@ -522,6 +805,7 @@ export function resolveLineStyle(baseStyle, line = {}) {
     }
   } else {
     style.positionOffset = Number(style.positionOffset) || 0;
+    style.positionOffsetX = Number(style.positionOffsetX) || 0;
   }
 
   if (line.color) {
@@ -530,14 +814,8 @@ export function resolveLineStyle(baseStyle, line = {}) {
 
   const ov = line.overrides ?? {};
   if (ov.position) style.position = ov.position;
-  if (
-    ov.positionOffset !== undefined &&
-    ov.positionOffset !== null &&
-    ov.positionOffset !== "" &&
-    Number.isFinite(Number(ov.positionOffset))
-  ) {
-    style.positionOffset = Number(ov.positionOffset);
-  }
+  if (hasNumOverride(ov.positionOffset)) style.positionOffset = Number(ov.positionOffset);
+  if (hasNumOverride(ov.positionOffsetX)) style.positionOffsetX = Number(ov.positionOffsetX);
   if (Number.isFinite(Number(ov.size)) && Number(ov.size) > 0) style.size = Number(ov.size);
   if (ov.font) {
     style.font = ov.font;
@@ -546,6 +824,29 @@ export function resolveLineStyle(baseStyle, line = {}) {
   if (ov.googleFont) style.googleFont = ov.googleFont;
   if (ov.backdropType) style.backdropType = ov.backdropType;
   if (ov.idleEffect) style.idleEffect = ov.idleEffect;
+
+  if (ov.angledBaseline === "off") {
+    style.angledBaselineMode = "off";
+    style.angledBaseline = false;
+  } else if (["small-random", "on", "range-random", "up", "down", "custom"].includes(ov.angledBaseline)) {
+    style.angledBaselineMode = ov.angledBaseline === "on" ? "small-random" : ov.angledBaseline;
+    style.angledBaseline = true;
+  }
+
+  if (hasNumOverride(ov.angledBaselineAngle)) {
+    style.angledBaselineAngle = Number(ov.angledBaselineAngle);
+    if (!ov.angledBaseline || ov.angledBaseline === "inherit") {
+      style.angledBaselineMode = "custom";
+      style.angledBaseline = true;
+    }
+  }
+  if (hasNumOverride(ov.angledBaselineRangeMin)) {
+    style.angledBaselineRangeMin = Number(ov.angledBaselineRangeMin);
+  }
+  if (hasNumOverride(ov.angledBaselineRangeMax)) {
+    style.angledBaselineRangeMax = Number(ov.angledBaselineRangeMax);
+  }
+
   if (ov.animation) {
     style.animation = ov.animation;
     if (ov.animation.startsWith("custom:")) {
@@ -559,12 +860,10 @@ export function resolveLineStyle(baseStyle, line = {}) {
   return style;
 }
 
-// Поиск встроенного или пользовательского оформления по ключу или имени (для Macro API)
 export function resolvePresetStyle(presetNameOrKey) {
   if (!presetNameOrKey) return foundry.utils.deepClone(DEFAULT_CONFIG.style);
   const query = String(presetNameOrKey).trim().toLowerCase();
 
-  // 1. Пользовательские оформления
   const custom = getCustomStylePresets();
   for (const [id, p] of Object.entries(custom)) {
     if (id.toLowerCase() === query || String(p.name ?? "").trim().toLowerCase() === query) {
@@ -572,7 +871,6 @@ export function resolvePresetStyle(presetNameOrKey) {
     }
   }
 
-  // 2. Встроенные оформления (по ключу или локализованному названию)
   for (const [key, p] of Object.entries(STYLE_PRESETS)) {
     if (key.toLowerCase() === query || t(p.labelKey).toLowerCase() === query) {
       return normalizeTrackStyle(p.style);
@@ -582,20 +880,202 @@ export function resolvePresetStyle(presetNameOrKey) {
   return foundry.utils.deepClone(DEFAULT_CONFIG.style);
 }
 
-export function applyTextElement(container, text, rawStyle, lineColor = "") {
-  const style = normalizeTrackStyle(rawStyle);
-  const resolvedFont = resolveFontFamily(style);
-  container.innerHTML = "";
+export function computeCoordsWithRandom(style, lineSeed = 0) {
+  let offX = Number(style.positionOffsetX) || 0;
+  let offY = Number(style.positionOffset) || 0;
 
-  container.classList.remove("bg-none", "bg-gradient", "bg-solid", "bg-full-band", "bg-framed", "ml-idle-pulse");
+  if (style.randomPosition) {
+    const spreadX = Math.max(0, Math.min(45, Number(style.randomSpreadX ?? 18)));
+    const spreadY = Math.max(0, Math.min(40, Number(style.randomSpreadY ?? 12)));
+    offX += (seeded(lineSeed + 41) * 2 - 1) * spreadX;
+    offY += (seeded(lineSeed + 83) * 2 - 1) * spreadY;
+  }
+
+  return { offX, offY };
+}
+
+export function clampBoxToViewport(box) {
+  if (!box || box.classList.contains("is-hidden")) return;
+  const rect = box.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const safeX = Math.max(16, vw * 0.02);
+  let safeY = Math.max(16, vh * 0.025);
+
+  const rawSlopeExtra = Number(box.dataset.mlSlopeExtraY) || 0;
+  if (rawSlopeExtra > 0) {
+    const maxExtraY = Math.max(0, vh * 0.44 - rect.height * 0.5);
+    safeY += Math.min(maxExtraY, rawSlopeExtra);
+  }
+
+  let dx = 0;
+  let dy = 0;
+
+  if (rect.left < safeX) dx = safeX - rect.left;
+  else if (rect.right > vw - safeX) dx = (vw - safeX) - rect.right;
+
+  if (rect.top < safeY) dy = safeY - rect.top;
+  else if (rect.bottom > vh - safeY) dy = (vh - safeY) - rect.bottom;
+
+  if (dx !== 0) {
+    const curX = box.style.getPropertyValue("--ml-offset-x") || "0vw";
+    box.style.setProperty("--ml-offset-x", `calc(${curX} + ${dx.toFixed(1)}px)`);
+  }
+  if (dy !== 0) {
+    const curY = box.style.getPropertyValue("--ml-offset-y") || "0vh";
+    box.style.setProperty("--ml-offset-y", `calc(${curY} - ${dy.toFixed(1)}px)`);
+  }
+}
+
+// Заморозка старых строк в режиме терминала для защиты слабых ПК
+function freezeTerminalLines(container, isLiteOrBalanced) {
+  const oldLines = container.querySelectorAll(".ml-terminal-line");
+  oldLines.forEach(lineEl => {
+    lineEl.classList.add("is-frozen");
+    lineEl.querySelectorAll(".ml-terminal-cursor").forEach(c => c.remove());
+
+    if (isLiteOrBalanced) {
+      lineEl.classList.remove(
+        "ml-idle-tremble-mild",
+        "ml-idle-tremble-hard",
+        "ml-idle-float",
+        "ml-anim-keyboard-type",
+        "ml-anim-ltr-reveal",
+        "ml-anim-ltr-reveal-shake",
+        "ml-anim-rtl-reveal",
+        "ml-anim-rtl-reveal-shake",
+        "ml-anim-typewriter",
+        "ml-anim-wave-reveal",
+        "ml-anim-scatter-gather"
+      );
+      lineEl.querySelectorAll(".ml-tag-shake").forEach(s => s.classList.remove("ml-tag-shake"));
+    }
+  });
+
+  // Ограничиваем буфер терминала 12 последними строками в DOM
+  while (container.children.length >= 12) {
+    container.firstElementChild?.remove();
+  }
+}
+
+// Применение векторного наклона (до ±90°) после вставки элемента в DOM
+function applyVectorSlant(el, container, slopeDeg, fontSize, lineSeed, charMetaByLine) {
+  if (!charMetaByLine.length) {
+    container.dataset.mlSlopeExtraY = "0";
+    return;
+  }
+
+  const rad = (slopeDeg * Math.PI) / 180;
+  const cosT = Math.cos(rad);
+  const sinT = Math.sin(rad);
+  const s2 = sinT * sinT;
+  const hasLayout = el.offsetWidth > 0;
+  const numLines = charMetaByLine.length;
+  let maxAbsY = 0;
+
+  charMetaByLine.forEach((items, lineIdx) => {
+    const centerSlot = (items[0].slot + items[items.length - 1].slot) * 0.5;
+    let lineCenterX = 0;
+    let centerTop = 0;
+
+    if (hasLayout) {
+      let minL = Infinity;
+      let maxR = -Infinity;
+      let minT = Infinity;
+      let maxT = -Infinity;
+      for (const it of items) {
+        const l = it.wrap.offsetLeft;
+        const r = l + it.wrap.offsetWidth;
+        const top = it.wrap.offsetTop;
+        if (l < minL) minL = l;
+        if (r > maxR) maxR = r;
+        if (top < minT) minT = top;
+        if (top > maxT) maxT = top;
+      }
+      lineCenterX = (minL + maxR) * 0.5;
+      centerTop = (minT + maxT) * 0.5;
+    }
+
+    const multiLineShiftX = (lineIdx - (numLines - 1) * 0.5) * (fontSize * 1.25) * s2;
+
+    for (const it of items) {
+      const natX = hasLayout
+        ? (it.wrap.offsetLeft + it.wrap.offsetWidth * 0.5) - lineCenterX
+        : (it.slot - centerSlot) * (fontSize * 0.58);
+      const vertSlotDist = (it.slot - centerSlot) * (fontSize * 0.96);
+
+      const dx = natX * (cosT - 1) + multiLineShiftX;
+      const rowCancelY = hasLayout ? -(it.wrap.offsetTop - centerTop) * s2 : 0;
+      const microStep = (seeded(it.i + lineSeed + 1337) - 0.5) * 3.0 * (1 - s2 * 0.65);
+      const dy = -sinT * (natX * (1 - s2) + vertSlotDist * s2) + rowCancelY + microStep;
+
+      it.wrap.style.setProperty("--ml-slope-x", `${dx.toFixed(2)}px`);
+      it.wrap.style.setProperty("--ml-slope-y", `${dy.toFixed(2)}px`);
+      if (Math.abs(dy) > maxAbsY) maxAbsY = Math.abs(dy);
+    }
+  });
+
+  container.dataset.mlSlopeExtraY = String(Math.ceil(maxAbsY) + 8);
+}
+
+export function applyTextElement(container, text, rawStyle, lineColor = "", lineSeed = 0, options = {}) {
+  const style = normalizeTrackStyle(rawStyle);
+  const perf = options.forceFullQuality ? "full" : getPerformanceMode();
+  const isLite = perf === "lite";
+  const isBalanced = perf === "balanced";
+  const isTerminal = style.zoneMode === "terminal";
+  const appendTerminal = Boolean(options.appendTerminal && isTerminal);
+
+  const resolvedFont = resolveFontFamily(style);
+
+  // Настройка контейнера зоны (фон, жёсткие границы, режим терминала)
+  container.classList.remove(
+    "bg-none", "bg-gradient", "bg-solid", "bg-full-band", "bg-framed",
+    "ml-idle-pulse", "has-hard-bounds", "bounds-wrap", "bounds-clip", "is-terminal"
+  );
+
   const bgType = style.backdropType || "gradient";
   container.classList.add(`bg-${bgType}`);
   container.style.setProperty("--ml-bg-rgba", hexToRgba(style.backdropColor, style.backdropOpacity));
   container.style.setProperty("--ml-bg-border", style.glowColor || "#E30022");
-  container.style.setProperty("--ml-offset-y", `${Number(style.positionOffset) || 0}vh`);
+  container.style.setProperty("--ml-accent-color", style.accentColor || "#ff2a4b");
+
+  if (style.hardBounds) {
+    container.classList.add("has-hard-bounds");
+    const bw = Math.max(10, Math.min(96, Number(style.boundsWidth ?? 46)));
+    const bh = Math.max(6, Math.min(92, Number(style.boundsHeight ?? 30)));
+    container.style.setProperty("--ml-bounds-w", `${bw}vw`);
+    container.style.setProperty("--ml-bounds-h", `${bh}vh`);
+    container.classList.add(style.boundsOverflow === "clip" ? "bounds-clip" : "bounds-wrap");
+  } else {
+    container.style.removeProperty("--ml-bounds-w");
+    container.style.removeProperty("--ml-bounds-h");
+  }
+
+  if (isTerminal) {
+    container.classList.add("is-terminal");
+  }
+
+  if (!options.skipScreenOffsets) {
+    const { offX, offY } = computeCoordsWithRandom(style, lineSeed);
+    container.style.setProperty("--ml-offset-x", `${offX.toFixed(2)}vw`);
+    container.style.setProperty("--ml-offset-y", `${offY.toFixed(2)}vh`);
+  }
+
+  if (appendTerminal) {
+    freezeTerminalLines(container, isLite || isBalanced);
+  } else {
+    container.innerHTML = "";
+  }
 
   const el = document.createElement("div");
   el.className = "ml-lyrics-text";
+  el.style.position = "relative";
+  if (isTerminal) {
+    el.classList.add("ml-terminal-line");
+  }
 
   el.style.setProperty("--ml-font", resolvedFont);
   el.style.setProperty("--ml-size", `${style.size}px`);
@@ -610,7 +1090,7 @@ export function applyTextElement(container, text, rawStyle, lineColor = "") {
   el.style.setProperty("--ml-spacing", `${style.spacing ?? 0.04}em`);
   el.style.setProperty("--ml-anim-dur", `${style.animDuration || 0.5}s`);
 
-  const anim = style.animation || "fade";
+  let anim = style.animation || "fade";
   const isCustomAnim = anim.startsWith("custom:");
   let customCfg = null;
 
@@ -623,17 +1103,23 @@ export function applyTextElement(container, text, rawStyle, lineColor = "") {
     );
   }
 
+  if (isLite && (PER_CHAR_ANIMATIONS.has(anim) || (isCustomAnim && customCfg?.mode !== "line"))) {
+    anim = "fade";
+  }
+
   let idle = style.idleEffect || "none";
   if ((anim === "ltr-reveal-shake" || anim === "rtl-reveal-shake") && idle === "none") {
     idle = "tremble-mild";
   }
+  if ((isLite || isBalanced) && PER_CHAR_IDLE.has(idle)) {
+    idle = "none";
+  }
 
-  if (isCustomAnim && customCfg) {
+  if (!isLite && isCustomAnim && customCfg) {
     el.style.setProperty("--ml-c-x", `${customCfg.fromX}px`);
     el.style.setProperty("--ml-c-y", `${customCfg.fromY}px`);
     el.style.setProperty("--ml-c-scale", String(customCfg.fromScale));
     el.style.setProperty("--ml-c-rot", `${customCfg.fromRotate}deg`);
-    el.style.setProperty("--ml-c-blur", `${customCfg.fromBlur}px`);
     el.style.setProperty("--ml-c-op", String(customCfg.fromOpacity));
     el.style.setProperty("--ml-c-ease", customCfg.easing || "ease-out");
     el.style.setProperty("--ml-c-dur", `${style.animDuration || customCfg.duration || 0.4}s`);
@@ -652,18 +1138,37 @@ export function applyTextElement(container, text, rawStyle, lineColor = "") {
     el.classList.add(`ml-idle-${idle}`);
   }
 
+  const segments = parseInlineTags(text);
+  const hasInlineShake = !isLite && segments.some(s => s.shake);
+  const slantMode = style.angledBaselineMode || (style.angledBaseline ? "small-random" : "off");
+  const useAngled = !isLite && slantMode !== "off";
+
   const needsChars =
-    PER_CHAR_ANIMATIONS.has(anim) ||
-    PER_CHAR_IDLE.has(idle) ||
-    (isCustomAnim && customCfg && customCfg.mode !== "line");
+    !isLite &&
+    (PER_CHAR_ANIMATIONS.has(anim) ||
+      PER_CHAR_IDLE.has(idle) ||
+      hasInlineShake ||
+      useAngled ||
+      (isCustomAnim && customCfg && customCfg.mode !== "line"));
 
   if (needsChars) {
-    const visibleChars = Array.from(text).filter(ch => ch !== "\n" && ch !== " ");
-    const total = Math.max(visibleChars.length, 1);
+    let total = 0;
+    for (const seg of segments) {
+      if (seg.br) continue;
+      for (const ch of Array.from(seg.text)) {
+        if (ch !== "\n" && ch !== " ") total++;
+      }
+    }
+    total = Math.max(total, 1);
 
-    const delayMs = isCustomAnim && customCfg
-      ? Math.max(0, Number(customCfg.charDelay) || 26)
-      : Math.max(12, Math.min(48, ((style.animDuration || 0.55) * 1000) / total));
+    let delayMs;
+    if (isCustomAnim && customCfg) {
+      delayMs = Math.max(0, Number(customCfg.charDelay) || 26);
+    } else if (anim === "keyboard-type") {
+      delayMs = Math.max(15, Math.min(250, ((style.animDuration || 0.8) * 1000) / total));
+    } else {
+      delayMs = Math.max(12, Math.min(48, ((style.animDuration || 0.55) * 1000) / total));
+    }
     el.style.setProperty("--ml-char-delay", `${delayMs.toFixed(1)}ms`);
 
     const rndOrder = Array.from({ length: total }, (_, idx) => idx);
@@ -672,79 +1177,194 @@ export function applyTextElement(container, text, rawStyle, lineColor = "") {
       [rndOrder[k], rndOrder[j]] = [rndOrder[j], rndOrder[k]];
     }
 
-    const isHardShake = idle === "tremble-hard";
-    const amp = isHardShake ? 3.2 : 1.5;
-    const rotAmp = isHardShake ? 3.5 : 1.2;
+    const hasGlobalTremble = idle === "tremble-mild" || idle === "tremble-hard";
+    const intensityMult = (Number(style.trembleIntensity ?? 100) / 100) * (idle === "tremble-hard" ? 1.55 : 1.0);
+    const amp = Math.max(0, Number(style.trembleAmplitude ?? 2.0)) * intensityMult;
+    const rotAmp = Math.min(22, amp * 0.75);
+    const baseTimingSec = Math.max(0.03, (Number(style.trembleTiming ?? 160) / 1000) * (idle === "tremble-hard" ? 0.75 : 1.0));
+
+    let slopeDeg = 0;
+    if (useAngled) {
+      const rawDeg = Number(style.angledBaselineAngle);
+      const baseMag = Number.isFinite(rawDeg) ? Math.max(0, Math.min(90, Math.abs(rawDeg))) : 5;
+
+      if (slantMode === "up") {
+        slopeDeg = baseMag;
+      } else if (slantMode === "down") {
+        slopeDeg = -baseMag;
+      } else if (slantMode === "custom") {
+        slopeDeg = Number.isFinite(rawDeg) ? Math.max(-90, Math.min(90, rawDeg)) : 0;
+      } else if (slantMode === "range-random") {
+        const rMin = Math.max(-90, Math.min(90, Number(style.angledBaselineRangeMin ?? -15)));
+        const rMax = Math.max(-90, Math.min(90, Number(style.angledBaselineRangeMax ?? 15)));
+        const lo = Math.min(rMin, rMax);
+        const hi = Math.max(rMin, rMax);
+        slopeDeg = lo + seeded(lineSeed + 999) * (hi - lo);
+      } else {
+        const smallMax = Math.max(0.5, Math.min(90, baseMag || 5));
+        const sign = seeded(lineSeed + 777) >= 0.5 ? 1 : -1;
+        slopeDeg = sign * smallMax * (0.35 + seeded(lineSeed + 888) * 0.65);
+      }
+    }
 
     let charIdx = 0;
-    const lines = text.split("\n");
+    const charMetaByLine = [];
+    let currentLineItems = [];
+    let slot = 0;
 
-    lines.forEach((lineStr, lineNum) => {
-      if (lineNum > 0) el.appendChild(document.createElement("br"));
-
-      const tokens = lineStr.split(/( +)/);
-      for (const token of tokens) {
-        if (!token) continue;
-        if (/^ +$/.test(token)) {
-          el.appendChild(document.createTextNode(token));
-          continue;
-        }
-
-        const wordSpan = document.createElement("span");
-        wordSpan.className = "ml-word";
-
-        for (const ch of Array.from(token)) {
-          const i = charIdx++;
-          const ri = total - 1 - i;
-
-          const wrap = document.createElement("span");
-          wrap.className = "ml-char-wrap";
-          wrap.style.setProperty("--i", i);
-          wrap.style.setProperty("--ri", ri);
-          wrap.style.setProperty("--rnd", rndOrder[i] ?? i);
-
-          const sx = ((seeded(i + 1) - 0.5) * 90).toFixed(1);
-          const sy = ((seeded(i + 101) - 0.5) * 70).toFixed(1);
-          const srot = ((seeded(i + 201) - 0.5) * 50).toFixed(1);
-          wrap.style.setProperty("--sx", `${sx}px`);
-          wrap.style.setProperty("--sy", `${sy}px`);
-          wrap.style.setProperty("--srot", `${srot}deg`);
-
-          const inner = document.createElement("span");
-          inner.className = "ml-char-inner";
-          inner.textContent = ch;
-
-          const jx1 = ((seeded(i + 301) - 0.5) * 2 * amp).toFixed(2);
-          const jy1 = ((seeded(i + 401) - 0.5) * 2 * amp).toFixed(2);
-          const jx2 = ((seeded(i + 501) - 0.5) * 2 * amp).toFixed(2);
-          const jy2 = ((seeded(i + 601) - 0.5) * 2 * amp).toFixed(2);
-          const jx3 = ((seeded(i + 701) - 0.5) * 2 * amp).toFixed(2);
-          const jy3 = ((seeded(i + 801) - 0.5) * 2 * amp).toFixed(2);
-          const jr1 = ((seeded(i + 901) - 0.5) * 2 * rotAmp).toFixed(2);
-          const jr2 = ((seeded(i + 1001) - 0.5) * 2 * rotAmp).toFixed(2);
-          const jd = (isHardShake ? 0.11 + seeded(i + 1101) * 0.08 : 0.16 + seeded(i + 1101) * 0.12).toFixed(3);
-          const jdelay = (-seeded(i + 1201) * 0.3).toFixed(3);
-
-          inner.style.setProperty("--jx1", `${jx1}px`);
-          inner.style.setProperty("--jy1", `${jy1}px`);
-          inner.style.setProperty("--jx2", `${jx2}px`);
-          inner.style.setProperty("--jy2", `${jy2}px`);
-          inner.style.setProperty("--jx3", `${jx3}px`);
-          inner.style.setProperty("--jy3", `${jy3}px`);
-          inner.style.setProperty("--jr1", `${jr1}deg`);
-          inner.style.setProperty("--jr2", `${jr2}deg`);
-          inner.style.setProperty("--jd", `${jd}s`);
-          inner.style.setProperty("--jdelay", `${jdelay}s`);
-
-          wrap.appendChild(inner);
-          wordSpan.appendChild(wrap);
-        }
-        el.appendChild(wordSpan);
+    const pushLineBreak = () => {
+      el.appendChild(document.createElement("br"));
+      if (useAngled && currentLineItems.length > 0) {
+        charMetaByLine.push(currentLineItems);
       }
-    });
-  } else {
-    el.textContent = text;
-  }
+      currentLineItems = [];
+      slot = 0;
+    };
 
-  container.appendChild(el);
+    for (const seg of segments) {
+      if (seg.br) {
+        pushLineBreak();
+        continue;
+      }
+
+      const segHasStyle = seg.accent || seg.color || seg.bold || seg.italic || (seg.shake && !isLite) || seg.glow;
+      let segHost = el;
+      if (segHasStyle) {
+        const tagSpan = document.createElement("span");
+        if (seg.accent) tagSpan.classList.add("ml-tag-accent");
+        if (seg.bold) tagSpan.classList.add("ml-tag-bold");
+        if (seg.italic) tagSpan.classList.add("ml-tag-italic");
+        if (seg.glow) tagSpan.classList.add("ml-tag-glow");
+        if (seg.shake && !isLite) tagSpan.classList.add("ml-tag-shake");
+        if (seg.color) tagSpan.style.color = seg.color;
+        el.appendChild(tagSpan);
+        segHost = tagSpan;
+      }
+
+      const subLines = seg.text.split("\n");
+      subLines.forEach((lineStr, subIdx) => {
+        if (subIdx > 0) pushLineBreak();
+
+        const tokens = lineStr.split(/( +)/);
+        for (const token of tokens) {
+          if (!token) continue;
+          if (/^ +$/.test(token)) {
+            segHost.appendChild(document.createTextNode(token));
+            slot += token.length * 0.55;
+            continue;
+          }
+
+          const wordSpan = document.createElement("span");
+          wordSpan.className = "ml-word";
+
+          for (const ch of Array.from(token)) {
+            const i = charIdx++;
+            const ri = total - 1 - i;
+
+            const wrap = document.createElement("span");
+            wrap.className = "ml-char-wrap";
+            wrap.style.setProperty("--i", i);
+            wrap.style.setProperty("--ri", ri);
+            wrap.style.setProperty("--rnd", rndOrder[i] ?? i);
+
+            if (useAngled) {
+              currentLineItems.push({ wrap, slot, i });
+              slot += 1;
+            }
+
+            if (anim === "scatter-gather") {
+              const sx = ((seeded(i + 1) - 0.5) * 90).toFixed(1);
+              const sy = ((seeded(i + 101) - 0.5) * 70).toFixed(1);
+              const srot = ((seeded(i + 201) - 0.5) * 50).toFixed(1);
+              wrap.style.setProperty("--sx", `${sx}px`);
+              wrap.style.setProperty("--sy", `${sy}px`);
+              wrap.style.setProperty("--srot", `${srot}deg`);
+            }
+
+            const inner = document.createElement("span");
+            inner.className = "ml-char-inner";
+            inner.textContent = ch;
+
+            if (hasGlobalTremble || (seg.shake && !isLite)) {
+              const jx1 = ((seeded(i + 301) - 0.5) * 2 * amp).toFixed(2);
+              const jy1 = ((seeded(i + 401) - 0.5) * 2 * amp).toFixed(2);
+              const jx2 = ((seeded(i + 501) - 0.5) * 2 * amp).toFixed(2);
+              const jy2 = ((seeded(i + 601) - 0.5) * 2 * amp).toFixed(2);
+              const jx3 = ((seeded(i + 701) - 0.5) * 2 * amp).toFixed(2);
+              const jy3 = ((seeded(i + 801) - 0.5) * 2 * amp).toFixed(2);
+              const jr1 = ((seeded(i + 901) - 0.5) * 2 * rotAmp).toFixed(2);
+              const jr2 = ((seeded(i + 1001) - 0.5) * 2 * rotAmp).toFixed(2);
+              const jd = (baseTimingSec * (0.78 + seeded(i + 1101) * 0.44)).toFixed(3);
+              const jdelay = (-seeded(i + 1201) * baseTimingSec * 1.5).toFixed(3);
+
+              inner.style.setProperty("--jx1", `${jx1}px`);
+              inner.style.setProperty("--jy1", `${jy1}px`);
+              inner.style.setProperty("--jx2", `${jx2}px`);
+              inner.style.setProperty("--jy2", `${jy2}px`);
+              inner.style.setProperty("--jx3", `${jx3}px`);
+              inner.style.setProperty("--jy3", `${jy3}px`);
+              inner.style.setProperty("--jr1", `${jr1}deg`);
+              inner.style.setProperty("--jr2", `${jr2}deg`);
+              inner.style.setProperty("--jd", `${jd}s`);
+              inner.style.setProperty("--jdelay", `${jdelay}s`);
+            }
+
+            wrap.appendChild(inner);
+            wordSpan.appendChild(wrap);
+          }
+          segHost.appendChild(wordSpan);
+        }
+      });
+    }
+
+    if (useAngled && currentLineItems.length > 0) {
+      charMetaByLine.push(currentLineItems);
+    }
+
+    if (isTerminal && style.terminalCursor !== false) {
+      const cur = document.createElement("span");
+      cur.className = "ml-terminal-cursor";
+      cur.textContent = "_";
+      el.appendChild(cur);
+    }
+
+    container.appendChild(el);
+
+    if (useAngled) {
+      applyVectorSlant(el, container, slopeDeg, Number(style.size) || 42, lineSeed, charMetaByLine);
+    } else {
+      container.dataset.mlSlopeExtraY = "0";
+    }
+  } else {
+    // Быстрый рендер без побуквенных обёрток (включая облегчённый режим для слабых ПК)
+    for (const seg of segments) {
+      if (seg.br) {
+        el.appendChild(document.createElement("br"));
+        continue;
+      }
+      const segHasStyle = seg.accent || seg.color || seg.bold || seg.italic || seg.glow;
+      if (segHasStyle) {
+        const span = document.createElement("span");
+        if (seg.accent) span.classList.add("ml-tag-accent");
+        if (seg.bold) span.classList.add("ml-tag-bold");
+        if (seg.italic) span.classList.add("ml-tag-italic");
+        if (seg.glow) span.classList.add("ml-tag-glow");
+        if (seg.color) span.style.color = seg.color;
+        span.textContent = seg.text;
+        el.appendChild(span);
+      } else {
+        el.appendChild(document.createTextNode(seg.text));
+      }
+    }
+
+    if (isTerminal && style.terminalCursor !== false) {
+      const cur = document.createElement("span");
+      cur.className = "ml-terminal-cursor";
+      cur.textContent = "_";
+      el.appendChild(cur);
+    }
+
+    container.appendChild(el);
+    container.dataset.mlSlopeExtraY = "0";
+  }
 }

@@ -11,6 +11,7 @@ import {
   EASING_OPTIONS,
   STYLE_PRESETS,
   escapeAttr,
+  invalidatePresetCaches,
   getCustomAnimPresets,
   getCustomStylePresets,
   formatTime,
@@ -26,9 +27,21 @@ import {
   applyTextElement
 } from "./renderer.js";
 
-function formatVh(val) {
+function formatUnit(val, unit) {
   const num = Number(val) || 0;
-  return `${num > 0 ? "+" : ""}${num}vh`;
+  return `${num > 0 ? "+" : ""}${num}${unit}`;
+}
+
+async function confirmAction(title, message) {
+  const content = `<p style="margin:0 0 8px;">${escapeAttr(message)}</p>`;
+  if (foundry.applications?.api?.DialogV2?.confirm) {
+    return Boolean(await foundry.applications.api.DialogV2.confirm({
+      window: { title },
+      content,
+      modal: true
+    }));
+  }
+  return Boolean(await Dialog.confirm({ title, content }));
 }
 
 const BaseApp = foundry.applications.api.ApplicationV2;
@@ -42,8 +55,8 @@ export class LyricsEditorApp extends BaseApp {
       resizable: true
     },
     position: {
-      width: 940,
-      height: 780
+      width: 960,
+      height: 800
     }
   };
 
@@ -56,6 +69,7 @@ export class LyricsEditorApp extends BaseApp {
       foundry.utils.deepClone(saved)
     );
     this.data.loopLyrics = saved.loopLyrics !== false;
+    this.data.bindToCanvas = Boolean(saved.bindToCanvas);
     this.data.style = normalizeTrackStyle(saved.style ?? this.data.style);
     this.data.lines = (this.data.lines ?? []).map(normalizeLine);
 
@@ -63,6 +77,7 @@ export class LyricsEditorApp extends BaseApp {
     this.previewMode = "both";
     this.isRecording = false;
     this.recordIndex = 0;
+    this._previewSeed = 1;
     this._expandedLineIndex = null;
     this._builderOpen = false;
     this._editingPresetId = null;
@@ -176,16 +191,95 @@ export class LyricsEditorApp extends BaseApp {
     return html;
   }
 
+  _buildSlantModeOptionsHTML(selected, includeInherit = false) {
+    const cur = String(selected || (includeInherit ? "" : "off"));
+    let html = includeInherit
+      ? `<option value="" ${!cur ? "selected" : ""}>${escapeAttr(t("MOONLYRICS.Editor.InheritDefault"))}</option>`
+      : "";
+    html += `
+      <option value="off" ${cur === "off" ? "selected" : ""}>${escapeAttr(t("MOONLYRICS.Editor.AngledModeOff"))}</option>
+      <option value="small-random" ${cur === "small-random" ? "selected" : ""}>${escapeAttr(t("MOONLYRICS.Editor.AngledModeSmallRandom"))}</option>
+      <option value="range-random" ${cur === "range-random" ? "selected" : ""}>${escapeAttr(t("MOONLYRICS.Editor.AngledModeRangeRandom"))}</option>
+      <option value="up" ${cur === "up" ? "selected" : ""}>${escapeAttr(t("MOONLYRICS.Editor.AngledModeUp"))}</option>
+      <option value="down" ${cur === "down" ? "selected" : ""}>${escapeAttr(t("MOONLYRICS.Editor.AngledModeDown"))}</option>
+    `;
+    return html;
+  }
+
+  _syncSlantSubControls(root, prefix = "") {
+    const modeKey = prefix ? `${prefix}AngledBaselineMode` : "angledBaselineMode";
+    const angleKey = prefix ? `${prefix}AngledBaselineAngle` : "angledBaselineAngle";
+    const mode = this.data.style[modeKey] || (prefix ? "" : "off");
+
+    const singleRow = root.querySelector(`[data-slant-ui="${prefix || "l1"}-single"]`);
+    const rangeRow = root.querySelector(`[data-slant-ui="${prefix || "l1"}-range"]`);
+    const singleLabel = root.querySelector(`[data-slant-ui="${prefix || "l1"}-single-label"]`);
+    const slider = root.querySelector(`input[type="range"][data-style="${angleKey}"]`);
+    const numInput = root.querySelector(`input[type="number"][data-style="${angleKey}"]`);
+
+    const showSingle = mode === "small-random" || mode === "up" || mode === "down";
+    const showRange = mode === "range-random";
+
+    if (singleRow) singleRow.classList.toggle("is-hidden", !showSingle);
+    if (rangeRow) rangeRow.classList.toggle("is-hidden", !showRange);
+
+    if (showSingle) {
+      const isSmall = mode === "small-random";
+      const maxVal = isSmall ? 25 : 90;
+      if (singleLabel) {
+        singleLabel.textContent = isSmall
+          ? t("MOONLYRICS.Editor.AngledSmallMaxLabel")
+          : t("MOONLYRICS.Editor.AngledFixedLabel");
+      }
+      if (slider) slider.max = String(maxVal);
+      if (numInput) numInput.max = String(maxVal);
+
+      const curAngle = Number(this.data.style[angleKey] ?? 5);
+      if (curAngle > maxVal) {
+        this.data.style[angleKey] = maxVal;
+        if (slider) slider.value = String(maxVal);
+        if (numInput) numInput.value = String(maxVal);
+      }
+    }
+  }
+
+  _syncGuides() {
+    globalThis.MoonLyrics?._updateGuides?.(this.data);
+  }
+
   async _renderHTML() {
     const s = this.data.style;
     const { html: fontOptionsHtml, isCustom } = this._buildFontOptionsHTML(s.font);
+    const { html: l2FontOptionsHtml } = this._buildFontOptionsHTML(s.layer2Font || "", true);
     const animOptionsHtml = this._buildAnimationOptionsHTML(s.animation);
     const layer2AnimOptionsHtml = this._buildAnimationOptionsHTML(s.layer2Animation || "", true);
     const isCustomAnimSelected = String(s.animation || "").startsWith("custom:");
     const opacityPct = Math.round((s.backdropOpacity ?? 0.78) * 100);
     const layer2ScalePct = Math.round((s.layer2SizeScale ?? 0.85) * 100);
+
     const posOffset = Number(s.positionOffset) || 0;
+    const posOffsetX = Number(s.positionOffsetX) || 0;
     const l2PosOffset = Number(s.layer2PositionOffset) || 0;
+    const l2PosOffsetX = Number(s.layer2PositionOffsetX) || 0;
+
+    const trInt = Number(s.trembleIntensity ?? 100);
+    const trAmp = Number(s.trembleAmplitude ?? 2.0);
+    const trTim = Number(s.trembleTiming ?? 160);
+
+    const angMode = s.angledBaselineMode || "off";
+    const angDeg = Number(s.angledBaselineAngle ?? 5);
+    const angMin = Number(s.angledBaselineRangeMin ?? -15);
+    const angMax = Number(s.angledBaselineRangeMax ?? 15);
+
+    const l2AngMode = s.layer2AngledBaselineMode || "";
+    const l2AngDeg = Number(s.layer2AngledBaselineAngle ?? 5);
+    const l2AngMin = Number(s.layer2AngledBaselineRangeMin ?? -15);
+    const l2AngMax = Number(s.layer2AngledBaselineRangeMax ?? 15);
+
+    const rndX = Number(s.randomSpreadX ?? 18);
+    const rndY = Number(s.randomSpreadY ?? 12);
+    const l2RndX = Number(s.layer2RandomSpreadX ?? 18);
+    const l2RndY = Number(s.layer2RandomSpreadY ?? 12);
 
     const root = document.createElement("div");
     root.className = "ml-editor-root";
@@ -197,6 +291,10 @@ export class LyricsEditorApp extends BaseApp {
           <button type="button" class="ml-tab-btn ${this.activeTab === "import" ? "active" : ""}" data-tab="import">${escapeAttr(t("MOONLYRICS.Editor.TabImport"))}</button>
         </div>
         <div class="ml-header-toggles">
+          <label class="ml-toggle-label" title="${escapeAttr(t("MOONLYRICS.Editor.BindToCanvasHint"))}">
+            <input type="checkbox" data-bind="bindToCanvas" ${this.data.bindToCanvas ? "checked" : ""}/>
+            <span>${escapeAttr(t("MOONLYRICS.Editor.BindToCanvas"))}</span>
+          </label>
           <label class="ml-toggle-label" title="${escapeAttr(t("MOONLYRICS.Editor.LoopLyricsHint"))}">
             <input type="checkbox" data-bind="loopLyrics" ${this.data.loopLyrics ? "checked" : ""}/>
             <span>${escapeAttr(t("MOONLYRICS.Editor.LoopLyrics"))}</span>
@@ -371,16 +469,66 @@ export class LyricsEditorApp extends BaseApp {
             <select data-style="idleEffect">${this._buildIdleOptionsHTML(s.idleEffect || "none")}</select>
           </div>
 
+          <!-- TREMBLE FINE-TUNING -->
+          <div class="ml-field">
+            <label>${escapeAttr(t("MOONLYRICS.Editor.FieldTrembleControls"))}</label>
+            <div style="display:flex;gap:6px;">
+              <input type="number" min="0" max="250" step="10" data-style="trembleIntensity" value="${trInt}" title="Интенсивность (%)" style="flex:1;"/>
+              <input type="number" min="0" max="15" step="0.5" data-style="trembleAmplitude" value="${trAmp}" title="Амплитуда (px)" style="flex:1;"/>
+              <input type="number" min="40" max="600" step="10" data-style="trembleTiming" value="${trTim}" title="Тайминг цикла (мс)" style="flex:1;"/>
+            </div>
+          </div>
+
+          <!-- ANGLED BASELINE (LAYER 1) WITH DYNAMIC UX -->
+          <div class="ml-field">
+            <label>${escapeAttr(t("MOONLYRICS.Editor.FieldAngledBaseline"))}</label>
+            <select data-style="angledBaselineMode">${this._buildSlantModeOptionsHTML(angMode, false)}</select>
+            <div class="ml-inline-subrow" data-slant-ui="l1-single">
+              <span class="ml-mini-label" data-slant-ui="l1-single-label">${escapeAttr(t("MOONLYRICS.Editor.AngledSmallMaxLabel"))}</span>
+              <input type="range" min="1" max="90" step="0.5" data-style="angledBaselineAngle" value="${angDeg}" style="flex:1;"/>
+              <input type="number" min="1" max="90" step="0.5" data-style="angledBaselineAngle" value="${angDeg}" style="width:62px;"/>
+            </div>
+            <div class="ml-inline-subrow is-hidden" data-slant-ui="l1-range">
+              <span class="ml-mini-label">${escapeAttr(t("MOONLYRICS.Editor.AngledFromLabel"))}</span>
+              <input type="number" min="-90" max="90" step="1" data-style="angledBaselineRangeMin" value="${angMin}" style="flex:1;"/>
+              <span class="ml-mini-label">${escapeAttr(t("MOONLYRICS.Editor.AngledToLabel"))}</span>
+              <input type="number" min="-90" max="90" step="1" data-style="angledBaselineRangeMax" value="${angMax}" style="flex:1;"/>
+            </div>
+          </div>
+
+          <!-- POSITION & OFFSETS (LAYER 1) -->
           <div class="ml-field">
             <label>${escapeAttr(t("MOONLYRICS.Editor.FieldPosition"))}</label>
             <select data-style="position">${this._buildPositionOptionsHTML(s.position || "bottom")}</select>
           </div>
 
+          <div class="ml-field" title="${escapeAttr(t("MOONLYRICS.Editor.FieldRandomPosHint"))}">
+            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+              <input type="checkbox" data-style="randomPosition" ${s.randomPosition ? "checked" : ""}/>
+              <span style="color:#ff9e44;">■</span>
+              <span>${escapeAttr(t("MOONLYRICS.Editor.FieldRandomPos"))}</span>
+            </label>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <span class="ml-mini-label">±X (vw):</span>
+              <input type="number" min="0" max="45" step="1" data-style="randomSpreadX" value="${rndX}" style="flex:1;"/>
+              <span class="ml-mini-label">±Y (vh):</span>
+              <input type="number" min="0" max="40" step="1" data-style="randomSpreadY" value="${rndY}" style="flex:1;"/>
+            </div>
+          </div>
+
           <div class="ml-field" title="${escapeAttr(t("MOONLYRICS.Editor.FieldPositionOffsetHint"))}">
-            <label>${escapeAttr(t("MOONLYRICS.Editor.FieldPositionOffset"))} <span data-val="positionOffsetLabel">${formatVh(posOffset)}</span></label>
+            <label>${escapeAttr(t("MOONLYRICS.Editor.FieldPositionOffset"))} <span data-val="positionOffsetLabel">${formatUnit(posOffset, "vh")}</span></label>
             <div style="display:flex;align-items:center;gap:6px;">
               <input type="range" min="-45" max="45" step="1" data-style="positionOffset" value="${posOffset}" style="flex:1;"/>
               <button type="button" class="ml-btn" data-reset-offset="positionOffset" style="padding:3px 7px;">0</button>
+            </div>
+          </div>
+
+          <div class="ml-field" title="${escapeAttr(t("MOONLYRICS.Editor.FieldPositionOffsetHint"))}">
+            <label>${escapeAttr(t("MOONLYRICS.Editor.FieldPositionOffsetX"))} <span data-val="positionOffsetXLabel">${formatUnit(posOffsetX, "vw")}</span></label>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <input type="range" min="-45" max="45" step="1" data-style="positionOffsetX" value="${posOffsetX}" style="flex:1;"/>
+              <button type="button" class="ml-btn" data-reset-offset="positionOffsetX" style="padding:3px 7px;">0</button>
             </div>
           </div>
 
@@ -449,7 +597,7 @@ export class LyricsEditorApp extends BaseApp {
             </div>
           </div>
 
-          <!-- LAYER 2 DEFAULTS -->
+          <!-- LAYER 2 FULL SETTINGS -->
           <div class="ml-section-divider">${escapeAttr(t("MOONLYRICS.Editor.Layer2Header"))}</div>
 
           <div class="ml-field">
@@ -457,12 +605,65 @@ export class LyricsEditorApp extends BaseApp {
             <select data-style="layer2Position">${this._buildPositionOptionsHTML(s.layer2Position || "upper")}</select>
           </div>
 
+          <div class="ml-field" title="${escapeAttr(t("MOONLYRICS.Editor.FieldLayer2RandomPosHint"))}">
+            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+              <input type="checkbox" data-style="layer2RandomPosition" ${s.layer2RandomPosition ? "checked" : ""}/>
+              <span style="color:#40a9ff;">■</span>
+              <span>${escapeAttr(t("MOONLYRICS.Editor.FieldLayer2RandomPos"))}</span>
+            </label>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <span class="ml-mini-label">±X (vw):</span>
+              <input type="number" min="0" max="45" step="1" data-style="layer2RandomSpreadX" value="${l2RndX}" style="flex:1;"/>
+              <span class="ml-mini-label">±Y (vh):</span>
+              <input type="number" min="0" max="40" step="1" data-style="layer2RandomSpreadY" value="${l2RndY}" style="flex:1;"/>
+            </div>
+          </div>
+
           <div class="ml-field" title="${escapeAttr(t("MOONLYRICS.Editor.FieldPositionOffsetHint"))}">
-            <label>${escapeAttr(t("MOONLYRICS.Editor.FieldLayer2PosOffset"))} <span data-val="layer2PositionOffsetLabel">${formatVh(l2PosOffset)}</span></label>
+            <label>${escapeAttr(t("MOONLYRICS.Editor.FieldLayer2PosOffset"))} <span data-val="layer2PositionOffsetLabel">${formatUnit(l2PosOffset, "vh")}</span></label>
             <div style="display:flex;align-items:center;gap:6px;">
               <input type="range" min="-45" max="45" step="1" data-style="layer2PositionOffset" value="${l2PosOffset}" style="flex:1;"/>
               <button type="button" class="ml-btn" data-reset-offset="layer2PositionOffset" style="padding:3px 7px;">0</button>
             </div>
+          </div>
+
+          <div class="ml-field" title="${escapeAttr(t("MOONLYRICS.Editor.FieldPositionOffsetHint"))}">
+            <label>${escapeAttr(t("MOONLYRICS.Editor.FieldLayer2PosOffsetX"))} <span data-val="layer2PositionOffsetXLabel">${formatUnit(l2PosOffsetX, "vw")}</span></label>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <input type="range" min="-45" max="45" step="1" data-style="layer2PositionOffsetX" value="${l2PosOffsetX}" style="flex:1;"/>
+              <button type="button" class="ml-btn" data-reset-offset="layer2PositionOffsetX" style="padding:3px 7px;">0</button>
+            </div>
+          </div>
+
+          <div class="ml-field">
+            <label>${escapeAttr(t("MOONLYRICS.Editor.FieldLayer2Font"))}</label>
+            <select data-style="layer2Font">${l2FontOptionsHtml}</select>
+          </div>
+
+          <div class="ml-field">
+            <label>${escapeAttr(t("MOONLYRICS.Editor.FieldLayer2GoogleFont"))}</label>
+            <input type="text" data-style="layer2GoogleFont" value="${escapeAttr(s.layer2GoogleFont || "")}" placeholder="${escapeAttr(t("MOONLYRICS.Editor.FieldGoogleFontPlaceholder"))}"/>
+          </div>
+
+          <div class="ml-field">
+            <label>${escapeAttr(t("MOONLYRICS.Editor.FieldLayer2AngledBaseline"))}</label>
+            <select data-style="layer2AngledBaselineMode">${this._buildSlantModeOptionsHTML(l2AngMode, true)}</select>
+            <div class="ml-inline-subrow is-hidden" data-slant-ui="layer2-single">
+              <span class="ml-mini-label" data-slant-ui="layer2-single-label">${escapeAttr(t("MOONLYRICS.Editor.AngledSmallMaxLabel"))}</span>
+              <input type="range" min="1" max="90" step="0.5" data-style="layer2AngledBaselineAngle" value="${l2AngDeg}" style="flex:1;"/>
+              <input type="number" min="1" max="90" step="0.5" data-style="layer2AngledBaselineAngle" value="${l2AngDeg}" style="width:62px;"/>
+            </div>
+            <div class="ml-inline-subrow is-hidden" data-slant-ui="layer2-range">
+              <span class="ml-mini-label">${escapeAttr(t("MOONLYRICS.Editor.AngledFromLabel"))}</span>
+              <input type="number" min="-90" max="90" step="1" data-style="layer2AngledBaselineRangeMin" value="${l2AngMin}" style="flex:1;"/>
+              <span class="ml-mini-label">${escapeAttr(t("MOONLYRICS.Editor.AngledToLabel"))}</span>
+              <input type="number" min="-90" max="90" step="1" data-style="layer2AngledBaselineRangeMax" value="${l2AngMax}" style="flex:1;"/>
+            </div>
+          </div>
+
+          <div class="ml-field">
+            <label>${escapeAttr(t("MOONLYRICS.Editor.FieldLayer2Anim"))}</label>
+            <select data-style="layer2Animation" data-role="layer2-anim-select">${layer2AnimOptionsHtml}</select>
           </div>
 
           <div class="ml-field">
@@ -473,11 +674,6 @@ export class LyricsEditorApp extends BaseApp {
           <div class="ml-field">
             <label>${escapeAttr(t("MOONLYRICS.Editor.FieldLayer2Scale"))} <span data-val="layer2SizeScalePct">${layer2ScalePct}%</span></label>
             <input type="range" min="0.5" max="1.5" step="0.05" data-style="layer2SizeScale" value="${s.layer2SizeScale ?? 0.85}"/>
-          </div>
-
-          <div class="ml-field" style="grid-column: span 2;">
-            <label>${escapeAttr(t("MOONLYRICS.Editor.FieldLayer2Anim"))}</label>
-            <select data-style="layer2Animation" data-role="layer2-anim-select">${layer2AnimOptionsHtml}</select>
           </div>
         </div>
       </div>
@@ -496,6 +692,7 @@ export class LyricsEditorApp extends BaseApp {
         <span style="color:#8a8a8e;font-size:12px;">${escapeAttr(t("MOONLYRICS.Editor.LineCount"))} <b style="color:#eae6df;" data-role="line-count">${this.data.lines.length}</b></span>
         <div style="display:flex;gap:8px;">
           <button type="button" class="ml-btn" data-action="clear-all">${escapeAttr(t("MOONLYRICS.Editor.ClearAll"))}</button>
+          <button type="button" class="ml-btn" data-action="reset-style">${escapeAttr(t("MOONLYRICS.Editor.ResetStyle"))}</button>
           <button type="button" class="ml-btn primary" data-action="save">
             <i class="fa-solid fa-floppy-disk"></i> ${escapeAttr(t("MOONLYRICS.Editor.SaveForAll"))}
           </button>
@@ -516,15 +713,19 @@ export class LyricsEditorApp extends BaseApp {
         t("MOONLYRICS.Editor.PreviewDefaultSample");
     }
     this._renderPresetsBar(content);
+    this._syncSlantSubControls(content, "");
+    this._syncSlantSubControls(content, "layer2");
     this._bindEvents(content);
     this._renderLinesTable(content);
     this._updatePreview(content);
+    this._syncGuides();
     window.removeEventListener("keydown", this._onKeyDown);
     window.addEventListener("keydown", this._onKeyDown);
   }
 
   async close(options) {
     window.removeEventListener("keydown", this._onKeyDown);
+    globalThis.MoonLyrics?._clearGuides?.();
     if (this._audio) {
       this._audio.pause();
       this._audio = null;
@@ -578,6 +779,7 @@ export class LyricsEditorApp extends BaseApp {
         this.data.style = foundry.utils.mergeObject(this.data.style, foundry.utils.deepClone(preset.style));
         this._syncStyleInputs(root);
         this._updatePreview(root);
+        this._syncGuides();
       });
     });
 
@@ -588,6 +790,7 @@ export class LyricsEditorApp extends BaseApp {
         this.data.style = normalizeTrackStyle(foundry.utils.deepClone(preset.style));
         this._syncStyleInputs(root);
         this._updatePreview(root);
+        this._syncGuides();
       });
     });
 
@@ -598,6 +801,7 @@ export class LyricsEditorApp extends BaseApp {
         const name = presets[id]?.name || id;
         delete presets[id];
         await game.settings.set(MODULE_ID, "customStylePresets", presets);
+        invalidatePresetCaches();
         this._renderPresetsBar(root);
         ui.notifications.info(t("MOONLYRICS.Notifications.DeletedTheme", { name }));
       });
@@ -634,6 +838,7 @@ export class LyricsEditorApp extends BaseApp {
     };
 
     await game.settings.set(MODULE_ID, "customStylePresets", presets);
+    invalidatePresetCaches();
     if (saveRow) saveRow.classList.remove("is-open");
     if (nameInput) nameInput.value = "";
     this._renderPresetsBar(root);
@@ -705,6 +910,9 @@ export class LyricsEditorApp extends BaseApp {
       else el.value = s[key] ?? "";
     });
 
+    this._syncSlantSubControls(root, "");
+    this._syncSlantSubControls(root, "layer2");
+
     const sizeBadge = root.querySelector('[data-val="size"]');
     if (sizeBadge) sizeBadge.textContent = s.size;
     const opBadge = root.querySelector('[data-val="backdropOpacityPct"]');
@@ -712,9 +920,13 @@ export class LyricsEditorApp extends BaseApp {
     const l2Badge = root.querySelector('[data-val="layer2SizeScalePct"]');
     if (l2Badge) l2Badge.textContent = `${Math.round((s.layer2SizeScale ?? 0.85) * 100)}%`;
     const posOffBadge = root.querySelector('[data-val="positionOffsetLabel"]');
-    if (posOffBadge) posOffBadge.textContent = formatVh(s.positionOffset);
+    if (posOffBadge) posOffBadge.textContent = formatUnit(s.positionOffset, "vh");
+    const posOffXBadge = root.querySelector('[data-val="positionOffsetXLabel"]');
+    if (posOffXBadge) posOffXBadge.textContent = formatUnit(s.positionOffsetX, "vw");
     const l2OffBadge = root.querySelector('[data-val="layer2PositionOffsetLabel"]');
-    if (l2OffBadge) l2OffBadge.textContent = formatVh(s.layer2PositionOffset);
+    if (l2OffBadge) l2OffBadge.textContent = formatUnit(s.layer2PositionOffset, "vh");
+    const l2OffXBadge = root.querySelector('[data-val="layer2PositionOffsetXLabel"]');
+    if (l2OffXBadge) l2OffXBadge.textContent = formatUnit(s.layer2PositionOffsetX, "vw");
   }
 
   _bindEvents(root) {
@@ -736,11 +948,14 @@ export class LyricsEditorApp extends BaseApp {
     root.querySelector('[data-bind="loopLyrics"]').addEventListener("change", e => {
       this.data.loopLyrics = e.target.checked;
     });
+    root.querySelector('[data-bind="bindToCanvas"]').addEventListener("change", e => {
+      this.data.bindToCanvas = e.target.checked;
+      this._syncGuides();
+    });
     root.querySelector('[data-bind="offset"]').addEventListener("input", e => {
       this.data.offset = parseFloat(e.target.value) || 0;
     });
 
-    // Переключатель предпросмотра слоёв
     root.querySelectorAll("[data-preview-mode]").forEach(btn => {
       btn.addEventListener("click", () => {
         this.previewMode = btn.dataset.previewMode;
@@ -751,37 +966,48 @@ export class LyricsEditorApp extends BaseApp {
       });
     });
 
-    // Локальный тест реальной высоты на экране Foundry (3 сек, скрыто от игроков)
     root.querySelector('[data-action="test-on-screen"]').addEventListener("click", () => {
       const api = globalThis.MoonLyrics;
       if (!api) return;
       const { sample1, sample2 } = this._getPreviewSamples(root);
       const show1 = this.previewMode === "1" || this.previewMode === "both";
       const show2 = this.previewMode === "2" || this.previewMode === "both";
+      const bindToCanvas = Boolean(this.data.bindToCanvas);
 
       if (show1) {
-        api.show(sample1, { ...resolveLineStyle(this.data.style, { layer: 1 }), layer: 1, duration: 3, local: true });
+        api.show(sample1, {
+          ...resolveLineStyle(this.data.style, { layer: 1 }),
+          layer: 1,
+          duration: 3,
+          bindToCanvas,
+          local: true
+        });
       } else {
         api.hide(1, { local: true });
       }
       if (show2) {
-        api.show(sample2, { ...resolveLineStyle(this.data.style, { layer: 2 }), layer: 2, duration: 3, local: true });
+        api.show(sample2, {
+          ...resolveLineStyle(this.data.style, { layer: 2 }),
+          layer: 2,
+          duration: 3,
+          bindToCanvas,
+          local: true
+        });
       } else {
         api.hide(2, { local: true });
       }
     });
 
-    // Быстрый сброс ползунков высоты в 0
     root.querySelectorAll("[data-reset-offset]").forEach(btn => {
       btn.addEventListener("click", () => {
         const key = btn.dataset.resetOffset;
         this.data.style[key] = 0;
         this._syncStyleInputs(root);
         this._updatePreview(root);
+        this._syncGuides();
       });
     });
 
-    // Сохранение пользовательской темы
     root.querySelector('[data-action="confirm-style-preset-save"]').addEventListener("click", () => {
       this._saveCurrentStylePreset(root);
     });
@@ -797,7 +1023,6 @@ export class LyricsEditorApp extends BaseApp {
       }
     });
 
-    // Выбор шрифта
     const fontSelect = root.querySelector('[data-role="font-select"]');
     const fontCustom = root.querySelector('[data-role="font-custom"]');
     fontSelect.addEventListener("change", () => {
@@ -816,7 +1041,6 @@ export class LyricsEditorApp extends BaseApp {
       this._updatePreview(root);
     });
 
-    // Конструктор кастомных анимаций
     const builderEl = root.querySelector('[data-role="anim-builder"]');
 
     root.querySelector('[data-action="open-anim-builder"]').addEventListener("click", () => {
@@ -867,6 +1091,7 @@ export class LyricsEditorApp extends BaseApp {
 
       presets[id] = cfg;
       await game.settings.set(MODULE_ID, "customAnimPresets", presets);
+      invalidatePresetCaches();
 
       this.data.style.animation = `custom:${id}`;
       this.data.style.customAnim = cfg;
@@ -890,6 +1115,7 @@ export class LyricsEditorApp extends BaseApp {
       const name = presets[id]?.name || id;
       delete presets[id];
       await game.settings.set(MODULE_ID, "customAnimPresets", presets);
+      invalidatePresetCaches();
 
       this.data.style.animation = "ltr-reveal-shake";
       this.data.style.customAnim = null;
@@ -899,20 +1125,38 @@ export class LyricsEditorApp extends BaseApp {
       ui.notifications.info(t("MOONLYRICS.Notifications.DeletedAnim", { name }));
     });
 
-    // Поля стиля
+    const NUMERIC_STYLE_KEYS = new Set([
+      "size", "strokeWidth", "glowSize", "animDuration", "spacing",
+      "backdropOpacity", "layer2SizeScale",
+      "positionOffset", "positionOffsetX", "layer2PositionOffset", "layer2PositionOffsetX",
+      "randomSpreadX", "randomSpreadY", "layer2RandomSpreadX", "layer2RandomSpreadY",
+      "trembleIntensity", "trembleAmplitude", "trembleTiming",
+      "angledBaselineAngle", "angledBaselineRangeMin", "angledBaselineRangeMax",
+      "layer2AngledBaselineAngle", "layer2AngledBaselineRangeMin", "layer2AngledBaselineRangeMax"
+    ]);
+
     root.querySelectorAll("[data-style]").forEach(input => {
       const ev = input.type === "checkbox" || input.tagName === "SELECT" ? "change" : "input";
       input.addEventListener(ev, e => {
         const key = e.target.dataset.style;
         let val = e.target.type === "checkbox" ? e.target.checked : e.target.value;
-        if ([
-          "size", "strokeWidth", "glowSize", "animDuration", "spacing",
-          "backdropOpacity", "layer2SizeScale", "positionOffset", "layer2PositionOffset"
-        ].includes(key)) {
+        if (NUMERIC_STYLE_KEYS.has(key)) {
           val = parseFloat(val);
           if (!Number.isFinite(val)) val = 0;
         }
         this.data.style[key] = val;
+
+        // Синхронизируем парные ползунок + числовое поле для одного ключа
+        root.querySelectorAll(`[data-style="${key}"]`).forEach(peer => {
+          if (peer !== e.target && peer.type !== "checkbox") peer.value = val;
+        });
+
+        if (key === "angledBaselineMode") {
+          this.data.style.angledBaseline = val !== "off";
+          this._syncSlantSubControls(root, "");
+        } else if (key === "layer2AngledBaselineMode") {
+          this._syncSlantSubControls(root, "layer2");
+        }
 
         if (key === "animation") {
           const delBtn = root.querySelector('[data-action="delete-anim-preset"]');
@@ -944,20 +1188,29 @@ export class LyricsEditorApp extends BaseApp {
         }
         if (key === "positionOffset") {
           const badge = root.querySelector('[data-val="positionOffsetLabel"]');
-          if (badge) badge.textContent = formatVh(val);
+          if (badge) badge.textContent = formatUnit(val, "vh");
+        }
+        if (key === "positionOffsetX") {
+          const badge = root.querySelector('[data-val="positionOffsetXLabel"]');
+          if (badge) badge.textContent = formatUnit(val, "vw");
         }
         if (key === "layer2PositionOffset") {
           const badge = root.querySelector('[data-val="layer2PositionOffsetLabel"]');
-          if (badge) badge.textContent = formatVh(val);
+          if (badge) badge.textContent = formatUnit(val, "vh");
         }
+        if (key === "layer2PositionOffsetX") {
+          const badge = root.querySelector('[data-val="layer2PositionOffsetXLabel"]');
+          if (badge) badge.textContent = formatUnit(val, "vw");
+        }
+
         this._updatePreview(root);
+        this._syncGuides();
       });
     });
 
     root.querySelector('[data-role="preview-input"]').addEventListener("input", () => this._updatePreview(root));
     root.querySelector('[data-action="replay-preview"]').addEventListener("click", () => this._updatePreview(root));
 
-    // Тайминги
     root.querySelector('[data-action="add-line"]').addEventListener("click", () => {
       const time = this._audio ? Number(this._audio.currentTime.toFixed(2)) : 0;
       this.data.lines.push(normalizeLine({ time, text: "", layer: 1 }));
@@ -1010,11 +1263,33 @@ export class LyricsEditorApp extends BaseApp {
       root.querySelector('[data-role="lrc-area"]').value = exportLRC(this.data.lines);
     });
 
-    root.querySelector('[data-action="clear-all"]').addEventListener("click", () => {
+    root.querySelector('[data-action="clear-all"]').addEventListener("click", async () => {
+      if (!this.data.lines.length) return;
+      const confirmed = await confirmAction(
+        t("MOONLYRICS.Editor.ClearTimingsTitle"),
+        t("MOONLYRICS.Editor.ClearTimingsConfirm")
+      );
+      if (!confirmed) return;
       this.data.lines = [];
       this.recordIndex = 0;
       this._expandedLineIndex = null;
       this._renderLinesTable(root);
+    });
+
+    root.querySelector('[data-action="reset-style"]').addEventListener("click", async () => {
+      const confirmed = await confirmAction(
+        t("MOONLYRICS.Editor.ResetStyleTitle"),
+        t("MOONLYRICS.Editor.ResetStyleConfirm")
+      );
+      if (!confirmed) return;
+      this.data.style = foundry.utils.deepClone(DEFAULT_CONFIG.style);
+      this.data.offset = 0;
+      const offsetInput = root.querySelector('[data-bind="offset"]');
+      if (offsetInput) offsetInput.value = 0;
+      this._syncStyleInputs(root);
+      this._updatePreview(root);
+      this._syncGuides();
+      ui.notifications.info(t("MOONLYRICS.Notifications.StyleReset"));
     });
 
     root.querySelector('[data-action="save"]').addEventListener("click", async () => {
@@ -1148,7 +1423,6 @@ export class LyricsEditorApp extends BaseApp {
 
       tbody.appendChild(tr);
 
-      // Раскрываемая панель индивидуальных настроек строки
       if (isExpanded) {
         const ov = line.overrides ?? (line.overrides = {});
         const ovTr = document.createElement("tr");
@@ -1158,6 +1432,23 @@ export class LyricsEditorApp extends BaseApp {
           ov.positionOffset !== undefined && ov.positionOffset !== null && ov.positionOffset !== ""
             ? escapeAttr(ov.positionOffset)
             : "";
+        const ovPosOffsetXVal =
+          ov.positionOffsetX !== undefined && ov.positionOffsetX !== null && ov.positionOffsetX !== ""
+            ? escapeAttr(ov.positionOffsetX)
+            : "";
+        const ovAngleVal =
+          ov.angledBaselineAngle !== undefined && ov.angledBaselineAngle !== null && ov.angledBaselineAngle !== ""
+            ? escapeAttr(ov.angledBaselineAngle)
+            : "";
+        const ovRMinVal =
+          ov.angledBaselineRangeMin !== undefined && ov.angledBaselineRangeMin !== null && ov.angledBaselineRangeMin !== ""
+            ? escapeAttr(ov.angledBaselineRangeMin)
+            : "";
+        const ovRMaxVal =
+          ov.angledBaselineRangeMax !== undefined && ov.angledBaselineRangeMax !== null && ov.angledBaselineRangeMax !== ""
+            ? escapeAttr(ov.angledBaselineRangeMax)
+            : "";
+        const slantVal = ov.angledBaseline === "on" ? "small-random" : (ov.angledBaseline || "inherit");
 
         ovTr.innerHTML = `
           <td colspan="6">
@@ -1175,9 +1466,39 @@ export class LyricsEditorApp extends BaseApp {
                 <input type="number" min="-45" max="45" step="1" data-ov="positionOffset" value="${ovPosOffsetVal}" placeholder="${escapeAttr(t("MOONLYRICS.Editor.OverrideSizePlaceholder"))}"/>
               </div>
               <div class="ml-field">
+                <label>${escapeAttr(t("MOONLYRICS.Editor.OverridePosOffsetX"))}</label>
+                <input type="number" min="-45" max="45" step="1" data-ov="positionOffsetX" value="${ovPosOffsetXVal}" placeholder="${escapeAttr(t("MOONLYRICS.Editor.OverrideSizePlaceholder"))}"/>
+              </div>
+              <div class="ml-field">
                 <label>${escapeAttr(t("MOONLYRICS.Editor.FieldFontSize"))}</label>
                 <input type="number" min="14" max="120" step="1" data-ov="size" value="${ov.size ? escapeAttr(ov.size) : ""}" placeholder="${escapeAttr(t("MOONLYRICS.Editor.OverrideSizePlaceholder"))}"/>
               </div>
+
+              <div class="ml-field">
+                <label>${escapeAttr(t("MOONLYRICS.Editor.OverrideSlantLabel"))}</label>
+                <select data-ov="angledBaseline">
+                  <option value="inherit" ${slantVal === "inherit" ? "selected" : ""}>${escapeAttr(t("MOONLYRICS.Editor.InheritDefault"))}</option>
+                  <option value="small-random" ${slantVal === "small-random" ? "selected" : ""}>${escapeAttr(t("MOONLYRICS.Editor.OverrideSlantSmallRandom"))}</option>
+                  <option value="range-random" ${slantVal === "range-random" ? "selected" : ""}>${escapeAttr(t("MOONLYRICS.Editor.OverrideSlantRangeRandom"))}</option>
+                  <option value="up" ${slantVal === "up" ? "selected" : ""}>${escapeAttr(t("MOONLYRICS.Editor.OverrideSlantUp"))}</option>
+                  <option value="down" ${slantVal === "down" ? "selected" : ""}>${escapeAttr(t("MOONLYRICS.Editor.OverrideSlantDown"))}</option>
+                  <option value="custom" ${slantVal === "custom" ? "selected" : ""}>${escapeAttr(t("MOONLYRICS.Editor.OverrideSlantCustom"))}</option>
+                  <option value="off" ${slantVal === "off" ? "selected" : ""}>${escapeAttr(t("MOONLYRICS.Editor.OverrideSlantOff"))}</option>
+                </select>
+              </div>
+              <div class="ml-field">
+                <label>${escapeAttr(t("MOONLYRICS.Editor.OverrideSlantAngle"))}</label>
+                <input type="number" min="-90" max="90" step="0.5" data-ov="angledBaselineAngle" value="${ovAngleVal}" placeholder="${escapeAttr(t("MOONLYRICS.Editor.OverrideSizePlaceholder"))}"/>
+              </div>
+              <div class="ml-field">
+                <label>${escapeAttr(t("MOONLYRICS.Editor.OverrideSlantRangeMin"))}</label>
+                <input type="number" min="-90" max="90" step="1" data-ov="angledBaselineRangeMin" value="${ovRMinVal}" placeholder="-15"/>
+              </div>
+              <div class="ml-field">
+                <label>${escapeAttr(t("MOONLYRICS.Editor.OverrideSlantRangeMax"))}</label>
+                <input type="number" min="-90" max="90" step="1" data-ov="angledBaselineRangeMax" value="${ovRMaxVal}" placeholder="+15"/>
+              </div>
+
               <div class="ml-field">
                 <label>${escapeAttr(t("MOONLYRICS.Editor.FieldAnimation"))}</label>
                 <select data-ov="animation">${this._buildAnimationOptionsHTML(ov.animation || "", true)}</select>
@@ -1194,13 +1515,19 @@ export class LyricsEditorApp extends BaseApp {
                 <label>${escapeAttr(t("MOONLYRICS.Editor.FieldGoogleFont"))}</label>
                 <input type="text" data-ov="googleFont" value="${escapeAttr(ov.googleFont || "")}" placeholder="${escapeAttr(t("MOONLYRICS.Editor.OverrideGoogleFontPlaceholder"))}"/>
               </div>
-              <div class="ml-field">
+
+              <div class="ml-field" style="grid-column: span 4;">
                 <label>${escapeAttr(t("MOONLYRICS.Editor.FieldBackdropType"))}</label>
                 <select data-ov="backdropType">${this._buildBackdropOptionsHTML(ov.backdropType || "", true)}</select>
               </div>
             </div>
           </td>
         `;
+
+        const OV_NUM_KEYS = new Set([
+          "positionOffset", "positionOffsetX",
+          "angledBaselineAngle", "angledBaselineRangeMin", "angledBaselineRangeMax"
+        ]);
 
         ovTr.querySelectorAll("[data-ov]").forEach(el => {
           const ev = el.tagName === "SELECT" ? "change" : "input";
@@ -1210,13 +1537,15 @@ export class LyricsEditorApp extends BaseApp {
             if (key === "size") {
               const num = parseFloat(raw);
               line.overrides.size = Number.isFinite(num) && num > 0 ? num : null;
-            } else if (key === "positionOffset") {
+            } else if (OV_NUM_KEYS.has(key)) {
               if (raw === "") {
-                line.overrides.positionOffset = null;
+                line.overrides[key] = null;
               } else {
                 const num = parseFloat(raw);
-                line.overrides.positionOffset = Number.isFinite(num) ? num : null;
+                line.overrides[key] = Number.isFinite(num) ? num : null;
               }
+            } else if (key === "angledBaseline") {
+              line.overrides.angledBaseline = raw === "inherit" ? "" : raw;
             } else {
               line.overrides[key] = raw;
             }
@@ -1250,22 +1579,24 @@ export class LyricsEditorApp extends BaseApp {
     const box2 = root.querySelector('[data-role="preview-box-2"]');
     if (!box1 || !box2) return;
 
+    this._previewSeed += 17;
     const { sample1, sample2 } = this._getPreviewSamples(root);
     const baseStyle = overrideStyle ?? this.data.style;
     const show1 = this.previewMode === "1" || this.previewMode === "both";
     const show2 = this.previewMode === "2" || this.previewMode === "both";
+    const previewOpts = { forceFullQuality: true, skipScreenOffsets: true };
 
     box1.classList.toggle("is-hidden", !show1);
     box2.classList.toggle("is-hidden", !show2);
 
     if (show1) {
-      applyTextElement(box1, sample1, resolveLineStyle(baseStyle, { layer: 1 }));
+      applyTextElement(box1, sample1, resolveLineStyle(baseStyle, { layer: 1 }), "", this._previewSeed, previewOpts);
     } else {
       box1.innerHTML = "";
     }
 
     if (show2) {
-      applyTextElement(box2, sample2, resolveLineStyle(baseStyle, { layer: 2 }));
+      applyTextElement(box2, sample2, resolveLineStyle(baseStyle, { layer: 2 }), "", this._previewSeed + 50, previewOpts);
     } else {
       box2.innerHTML = "";
     }
