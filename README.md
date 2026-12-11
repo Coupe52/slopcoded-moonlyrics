@@ -39,8 +39,6 @@ Instead of pushing timed commands over sockets (which drifts due to ping and aud
    [https://github.com/Coupe52/slopcoded-moonlyrics/releases/latest/download/module.json]
    (https://github.com/Coupe52/slopcoded-moonlyrics/releases/latest/download/module.json)
 
-```
-
 3. Launch your world and enable **Slopcoded-MoonLyrics** in **Module Management**.
 
 ---
@@ -55,9 +53,6 @@ Instead of pushing timed commands over sockets (which drifts due to ping and aud
 [00:15.10] [L2] Echoing backing vocal
 
 ```
-
-
-
 
 3. On **01. Lyrics & Timings**, click **Tap Timings (Space)** and press `Space` when each line starts (`X` adds a blank pause to hide the current layer). Toggle **`L1`/`L2**` per row or click the sliders icon for per-line overrides.
 4. Configure fonts, backdrop, Layer 2 defaults, themes, and animations on **02. Style, Layers & FX**, then click **Save for all players**.
