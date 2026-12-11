@@ -78,7 +78,7 @@ MoonLyrics.show("PHASE II — AWAKENING", {
 ### Dual-layer boss title example
 
 ```javascript
-MoonLyrics.show("THE SILENT ORCHESTRA", {
+MoonLyrics.show("THE EVILEST EVIL", {
   preset: "cadmiumDrama",
   position: "center",
   size: 56,
@@ -87,7 +87,7 @@ MoonLyrics.show("THE SILENT ORCHESTRA", {
   layer: 1
 });
 
-MoonLyrics.show("Movement I — Da Capo", {
+MoonLyrics.show("Phase 1: Defining", {
   googleFont: "Cormorant Garamond",
   position: "lower",
   color: "#d4c3a3",
@@ -203,7 +203,7 @@ MoonLyrics.show("ФАЗА II — ПРОБУЖДЕНИЕ", {
 ### Заголовок босса в два слоя
 
 ```javascript
-MoonLyrics.show("БЕЗМОЛВНЫЙ ОРКЕСТР", {
+MoonLyrics.show("ЗЛОДЕЙСКОЕ ЗЛО", {
   preset: "cadmiumDrama",
   position: "center",
   size: 56,
@@ -212,7 +212,7 @@ MoonLyrics.show("БЕЗМОЛВНЫЙ ОРКЕСТР", {
   layer: 1
 });
 
-MoonLyrics.show("Акт I — Da Capo", {
+MoonLyrics.show("Фаза 1 - Определяя", {
   googleFont: "Cormorant Garamond",
   position: "lower",
   color: "#d4c3a3",
