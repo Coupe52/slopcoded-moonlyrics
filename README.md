@@ -6,7 +6,7 @@
 
 <a id="en"></a>
 
-> **Disclaimer:** This module was vibe-coded with **Google Gemini** and is unapologetically a piece of AI slop (*hence the name*). Despite that, it is tested in live sessions, works reliably across connected clients, and gets the job done. Use at your own risk — PRs and cleanup from actual humans are always welcome.
+> **Disclaimer:** This module was ~~vibe~~ slop-coded with **Google Gemini** and is unapologetically a piece of AI slop (*hence the name*). Use at your own risk — PRs and cleanup from actual humans are always welcome.
 
 Audio-synced cinematic lyrics overlay for **Foundry VTT (v12 / v13)** inspired by boss-fight vocal tracks in *Project Moon* games (*Limbus Company*, *Library of Ruina*).
 
@@ -126,7 +126,7 @@ MIT License.
 
 [English](README.md) | [Русский](README.ru.md)
 
-> **Дисклеймер:** Этот модуль целиком написан с помощью **Google Gemini** и представляет собой отборный нейрослоп (*отсюда и название*). Тем не менее он проверен в реальных играх, стабильно синхронизируется между игроками и честно делает то, ради чего создавался. Используйте на свой страх и риск — PR и рефакторинг от живых людей приветствуются.
+> **Дисклеймер:** Этот модуль целиком написан с помощью **Google Gemini** и представляет собой отборный нейрослоп (*отсюда и название*). Используйте на свой страх и риск — PR и рефакторинг от живых людей приветствуются.
 
 Модуль для **Foundry VTT (v12 / v13)**, который выводит текст песен всем игрокам ровно в тайминг музыки — в духе вокальных треков на боссах из игр *Project Moon* (*Limbus Company*, *Library of Ruina*).
 
