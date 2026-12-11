@@ -1,6 +1,5 @@
 ### `README.md` (English)
 
-```markdown
 # Slopcoded-MoonLyrics
 
 [English](#en) | [Русский](#ru)
@@ -121,7 +120,7 @@ console.log(MoonLyrics.presets());
 
 MIT License.
 
-```
+
 
 ---
 
@@ -165,7 +164,7 @@ MIT License.
    [https://github.com/Coupe52/slopcoded-moonlyrics/releases/latest/download/module.json]
    (https://github.com/Coupe52/slopcoded-moonlyrics/releases/latest/download/module.json)
 
-```
+
 
 3. Запустите мир и включите **Slopcoded-MoonLyrics** в разделе **Управление модулями**.
 
